@@ -1,13 +1,23 @@
 <script setup lang="ts">
 import { ref, computed, watch } from "vue";
-import { X, Plane, Train } from "lucide-vue-next";
 import PlaceInput from "./PlaceInput.vue";
 import { useTripStore } from "../stores/useTripStore";
 import { useUiStore } from "../stores/useUiStore";
 import {
-  AIRCRAFT_PRESETS, CABINS, TRAIN_MODELS, SEAT_CLASSES,
-  airportById, stationByName, flightKm, railKm, classifyTrain,
-  TRAIN_CODE_RE, FLIGHT_CODE_RE, REG_RE, aircraftBody, railFamily,
+  AIRCRAFT_PRESETS,
+  CABINS,
+  TRAIN_MODELS,
+  SEAT_CLASSES,
+  airportById,
+  stationByName,
+  flightKm,
+  railKm,
+  classifyTrain,
+  TRAIN_CODE_RE,
+  FLIGHT_CODE_RE,
+  REG_RE,
+  aircraftBody,
+  railFamily,
   type TripInput,
 } from "../core/catalog";
 
@@ -16,10 +26,22 @@ const ui = useUiStore();
 
 const today = () => new Date().toISOString().slice(0, 10);
 const blank = (): TripInput => ({
-  type: "FLIGHT", date: today(), code: "", from: "", to: "", notes: "",
-  aircraft: "", registration: "", cabin: "经济", seat: "", trainModel: "", seatClass: "二等座",
-  departTime: "", durationMin: undefined,
+  type: "FLIGHT",
+  date: today(),
+  code: "",
+  from: "",
+  to: "",
+  notes: "",
+  aircraft: "",
+  registration: "",
+  cabin: "经济",
+  seat: "",
+  trainModel: "",
+  seatClass: "二等座",
+  departTime: "",
+  durationMin: undefined,
 });
+
 const form = ref<TripInput>(blank());
 const customAircraft = ref(false);
 const errorMsg = ref("");
@@ -37,13 +59,26 @@ watch(
       const t = store.allTrips.value.find((x) => x.id === id);
       if (t) {
         form.value = {
-          id: t.id, type: t.type, date: t.date, code: t.code, from: t.originId, to: t.destId,
-          notes: t.notes || "", aircraft: t.aircraft || "", registration: t.registration || "",
-          cabin: t.cabin || "经济", seat: t.seat || "", trainModel: t.trainModel || "",
-          seatClass: t.seatClass || "二等座", departTime: t.departTime || "",
+          id: t.id,
+          type: t.type,
+          date: t.date,
+          code: t.code,
+          from: t.originId,
+          to: t.destId,
+          notes: t.notes || "",
+          aircraft: t.aircraft || "",
+          registration: t.registration || "",
+          cabin: t.cabin || "经济",
+          seat: t.seat || "",
+          trainModel: t.trainModel || "",
+          seatClass: t.seatClass || "二等座",
+          departTime: t.departTime || "",
           durationMin: t.durationEstimated ? undefined : t.durationMin,
         };
-        const all = [...AIRCRAFT_PRESETS.宽体, ...AIRCRAFT_PRESETS.窄体] as string[];
+        const all = [
+          ...AIRCRAFT_PRESETS.宽体,
+          ...AIRCRAFT_PRESETS.窄体,
+        ] as string[];
         customAircraft.value = !!t.aircraft && !all.includes(t.aircraft);
       }
     } else {
@@ -57,38 +92,71 @@ watch(
 
 const isFlight = computed(() => form.value.type === "FLIGHT");
 
-watch(() => form.value.type, () => {
-  // 切换交通方式时,已选站点不再适用
-  if (!ui.editingId.value) { form.value.from = ""; form.value.to = ""; }
-});
+watch(
+  () => form.value.type,
+  () => {
+    if (!ui.editingId.value) {
+      form.value.from = "";
+      form.value.to = "";
+    }
+  },
+);
 
-const normCode = () => { form.value.code = form.value.code.toUpperCase().replace(/\s+/g, ""); };
+const normCode = () => {
+  form.value.code = form.value.code.toUpperCase().replace(/\s+/g, "");
+};
 
-const codeValid = computed(() => !form.value.code || (isFlight.value ? FLIGHT_CODE_RE : TRAIN_CODE_RE).test(form.value.code));
-const trainKind = computed(() => form.value.code && TRAIN_CODE_RE.test(form.value.code)
-  ? (classifyTrain(form.value.code) === "HSR" ? (form.value.code.startsWith("D") ? "动车" : "高铁") : "普速") : "");
+const codeValid = computed(() =>
+  !form.value.code ||
+  (isFlight.value ? FLIGHT_CODE_RE : TRAIN_CODE_RE).test(form.value.code),
+);
 
-const sameEnds = computed(() => !!form.value.from && form.value.from === form.value.to);
+const trainKind = computed(() =>
+  form.value.code && TRAIN_CODE_RE.test(form.value.code)
+    ? classifyTrain(form.value.code) === "HSR"
+      ? form.value.code.startsWith("D")
+        ? "动车"
+        : "高铁"
+      : "普速"
+    : "",
+);
+
+const sameEnds = computed(
+  () => !!form.value.from && form.value.from === form.value.to,
+);
 
 // 实时测距
 const preview = computed(() => {
   const { from, to } = form.value;
   if (!from || !to || from === to) return null;
   if (isFlight.value) {
-    const a = airportById(from), b = airportById(to);
+    const a = airportById(from);
+    const b = airportById(to);
     return a && b ? { km: flightKm(a, b), label: "大圆距离" } : null;
   }
-  const a = stationByName(from), b = stationByName(to);
+  const a = stationByName(from);
+  const b = stationByName(to);
   return a && b ? { km: railKm(a, b), label: "轨道折算里程" } : null;
 });
 
-const bodyHint = computed(() => form.value.aircraft ? (aircraftBody(form.value.aircraft) === "WIDE" ? "宽体" : "窄体") : "");
-const familyHint = computed(() => form.value.trainModel ? railFamily(form.value.trainModel) : "");
+const bodyHint = computed(() =>
+  form.value.aircraft
+    ? aircraftBody(form.value.aircraft) === "WIDE"
+      ? "宽体"
+      : "窄体"
+    : "",
+);
+
+const familyHint = computed(() =>
+  form.value.trainModel ? railFamily(form.value.trainModel) : "",
+);
+
 const seatHint = computed(() => {
   const m = /^(\d{1,3})([A-L])$/i.exec(form.value.seat || "");
   if (!m) return "";
   const c = m[2].toUpperCase();
-  const wide = form.value.aircraft && aircraftBody(form.value.aircraft) === "WIDE";
+  const wide =
+    form.value.aircraft && aircraftBody(form.value.aircraft) === "WIDE";
   const windows = wide ? "AK" : "AF";
   const aisles = wide ? "CDGH" : "CD";
   return windows.includes(c) ? "靠窗" : aisles.includes(c) ? "靠过道" : "中间";
@@ -102,120 +170,304 @@ const submit = async () => {
   saving.value = true;
   try {
     const res = await store.saveTrip({ ...form.value });
-    if (!res.ok) { errorMsg.value = res.error || "保存失败"; return; }
+    if (!res.ok) {
+      errorMsg.value = res.error || "保存失败";
+      return;
+    }
     ui.closeEntry();
-  } finally { saving.value = false; }
+  } finally {
+    saving.value = false;
+  }
 };
 
-const onAircraftSelect = (e: Event) => {
-  const v = (e.target as HTMLSelectElement).value;
-  if (v === "__custom") { customAircraft.value = true; form.value.aircraft = ""; }
-  else { customAircraft.value = false; form.value.aircraft = v; }
+const aircraftOptions = computed(() => [
+  { header: "宽体客机" },
+  ...AIRCRAFT_PRESETS.宽体.map((m) => ({ title: m, value: m })),
+  { header: "窄体客机" },
+  ...AIRCRAFT_PRESETS.窄体.map((m) => ({ title: m, value: m })),
+  { title: "自定义机型…", value: "__custom" },
+]);
+
+const trainModelOptions = computed(() => {
+  const res: any[] = [];
+  for (const g of TRAIN_MODELS) {
+    res.push({ header: g.group });
+    for (const m of g.items) {
+      res.push({ title: m, value: m });
+    }
+  }
+  return res;
+});
+
+const cabinList = [...CABINS] as string[];
+const seatClassList = [...SEAT_CLASSES] as string[];
+
+const onAircraftChange = (v: string) => {
+  if (v === "__custom") {
+    customAircraft.value = true;
+    form.value.aircraft = "";
+  } else {
+    customAircraft.value = false;
+    form.value.aircraft = v;
+  }
 };
 </script>
 
 <template>
-  <div v-if="ui.entryOpen.value" class="fixed inset-0 z-40 flex items-center justify-center bg-black/50 backdrop-blur-sm" @mousedown.self="close" @keydown.esc="close">
-    <div class="w-[560px] max-h-[90vh] overflow-auto rounded-2xl bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 shadow-2xl p-5 text-slate-800 dark:text-slate-100">
-      <div class="flex items-center justify-between mb-4">
-        <h2 class="text-lg font-bold">{{ ui.editingId.value ? "编辑行程" : "记录新旅程" }}</h2>
-        <button @click="close" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><X class="w-5 h-5" /></button>
-      </div>
+  <v-dialog
+    v-model="ui.entryOpen.value"
+    max-width="600"
+    scrollable
+    persistent
+  >
+    <v-card rounded="xl" elevation="16">
+      <v-card-item class="border-b">
+        <template #prepend>
+          <v-icon
+            :icon="isFlight ? 'mdi-airplane' : 'mdi-train'"
+            :color="isFlight ? 'primary' : 'secondary'"
+            class="mr-2"
+          />
+        </template>
+        <v-card-title class="font-weight-bold">
+          {{ ui.editingId.value ? "编辑行程" : "记录新旅程" }}
+        </v-card-title>
+        <template #append>
+          <v-btn icon="mdi-close" variant="text" size="small" @click="close" />
+        </template>
+      </v-card-item>
 
-      <div class="flex gap-2 mb-4">
-        <button :class="['btn flex items-center gap-1.5', isFlight ? 'btn-primary' : 'btn-ghost']" @click="form.type = 'FLIGHT'"><Plane class="w-4 h-4" />航班</button>
-        <button :class="['btn flex items-center gap-1.5', !isFlight ? 'btn-primary' : 'btn-ghost']" @click="form.type = 'HSR'"><Train class="w-4 h-4" />列车</button>
-      </div>
+      <v-card-text class="pt-4">
+        <!-- 交通类型切换 -->
+        <div class="mb-4">
+          <v-btn-toggle
+            v-model="form.type"
+            mandatory
+            density="compact"
+            color="primary"
+            class="w-100"
+            variant="tonal"
+            divided
+          >
+            <v-btn value="FLIGHT" class="flex-grow-1" prepend-icon="mdi-airplane">
+              航班
+            </v-btn>
+            <v-btn value="HSR" class="flex-grow-1" prepend-icon="mdi-train">
+              列车 / 高铁
+            </v-btn>
+          </v-btn-toggle>
+        </div>
 
-      <div class="grid grid-cols-2 gap-3">
-        <div>
-          <label class="field-label">出行日期</label>
-          <input type="date" v-model="form.date" class="field" />
-        </div>
-        <div>
-          <label class="field-label">{{ isFlight ? "航班号" : "车次" }}
-            <span v-if="!isFlight && trainKind" class="ml-1 text-sky-500">· {{ trainKind }}</span>
-          </label>
-          <input v-model="form.code" @input="normCode" :placeholder="isFlight ? 'CA1501' : 'G1'" :class="['field', codeValid ? '' : 'border-rose-500']" />
-        </div>
+        <v-row dense>
+          <!-- 日期 -->
+          <v-col cols="12" sm="6">
+            <v-text-field
+              v-model="form.date"
+              type="date"
+              label="出行日期 *"
+              density="compact"
+              variant="outlined"
+            />
+          </v-col>
 
-        <div>
-          <label class="field-label">{{ isFlight ? "出发机场(三字码/中文/拼音)" : "出发车站" }}</label>
-          <PlaceInput :kind="isFlight ? 'airport' : 'station'" v-model="form.from" :invalid="sameEnds" :placeholder="isFlight ? 'PEK / 首都 / bj' : '北京南 / bjn'" />
-        </div>
-        <div>
-          <label class="field-label">{{ isFlight ? "到达机场" : "到达车站" }}</label>
-          <PlaceInput :kind="isFlight ? 'airport' : 'station'" v-model="form.to" :invalid="sameEnds" :placeholder="isFlight ? 'SHA / 虹桥 / hq' : '上海虹桥'" />
-        </div>
-      </div>
-      <p v-if="sameEnds" class="text-xs text-rose-500 mt-1">出发与到达不能相同</p>
+          <!-- 航班号 / 车次 -->
+          <v-col cols="12" sm="6">
+            <v-text-field
+              v-model="form.code"
+              :label="isFlight ? '航班号 (如 CA1501)' : '车次 (如 G1)'"
+              :hint="!isFlight && trainKind ? `列车性质: ${trainKind}` : undefined"
+              :error="!codeValid"
+              :error-messages="!codeValid ? '格式不合规' : undefined"
+              persistent-hint
+              density="compact"
+              variant="outlined"
+              @input="normCode"
+            />
+          </v-col>
 
-      <div v-if="preview" class="mt-3 px-3 py-2 rounded-lg bg-sky-500/10 border border-sky-500/30 text-sm">
-        预估{{ preview.label }}:<b class="text-sky-500">{{ preview.km.toLocaleString() }} km</b>
-      </div>
+          <!-- 起点 -->
+          <v-col cols="12" sm="6">
+            <PlaceInput
+              :kind="isFlight ? 'airport' : 'station'"
+              v-model="form.from"
+              :label="isFlight ? '出发机场 *' : '出发车站 *'"
+              :error="sameEnds"
+              :error-messages="sameEnds ? '起点终点不能相同' : undefined"
+            />
+          </v-col>
 
-      <template v-if="isFlight">
-        <div class="grid grid-cols-2 gap-3 mt-3">
-          <div>
-            <label class="field-label">执飞机型 <span v-if="bodyHint" class="text-sky-500">· {{ bodyHint }}</span></label>
-            <select class="field" :value="customAircraft ? '__custom' : form.aircraft" @change="onAircraftSelect">
-              <option value="">未选择</option>
-              <optgroup label="宽体"><option v-for="m in AIRCRAFT_PRESETS.宽体" :key="m" :value="m">{{ m }}</option></optgroup>
-              <optgroup label="窄体"><option v-for="m in AIRCRAFT_PRESETS.窄体" :key="m" :value="m">{{ m }}</option></optgroup>
-              <option value="__custom">手动输入…</option>
-            </select>
-            <input v-if="customAircraft" v-model="form.aircraft" class="field mt-1" placeholder="如 A330-200" />
-          </div>
-          <div>
-            <label class="field-label">机身注册号</label>
-            <input v-model="form.registration" class="field" placeholder="B-1234" :class="form.registration && !REG_RE.test(form.registration.toUpperCase()) ? 'border-rose-500' : ''" />
-          </div>
-          <div>
-            <label class="field-label">客舱等级</label>
-            <select class="field" v-model="form.cabin"><option v-for="c in CABINS" :key="c">{{ c }}</option></select>
-          </div>
-          <div>
-            <label class="field-label">座位号 <span v-if="seatHint" class="text-sky-500">· {{ seatHint }}</span></label>
-            <input v-model="form.seat" class="field" placeholder="41K" />
-          </div>
-        </div>
-      </template>
-      <template v-else>
-        <div class="grid grid-cols-2 gap-3 mt-3">
-          <div>
-            <label class="field-label">车型 <span v-if="familyHint" class="text-sky-500">· {{ familyHint }}</span></label>
-            <select class="field" v-model="form.trainModel">
-              <option value="">未选择</option>
-              <optgroup v-for="g in TRAIN_MODELS" :key="g.group" :label="g.group"><option v-for="m in g.items" :key="m">{{ m }}</option></optgroup>
-            </select>
-          </div>
-          <div>
-            <label class="field-label">席别</label>
-            <select class="field" v-model="form.seatClass"><option v-for="c in SEAT_CLASSES" :key="c">{{ c }}</option></select>
-          </div>
-        </div>
-      </template>
+          <!-- 终点 -->
+          <v-col cols="12" sm="6">
+            <PlaceInput
+              :kind="isFlight ? 'airport' : 'station'"
+              v-model="form.to"
+              :label="isFlight ? '到达机场 *' : '到达车站 *'"
+              :error="sameEnds"
+              :error-messages="sameEnds ? '起点终点不能相同' : undefined"
+            />
+          </v-col>
+        </v-row>
 
-      <div class="grid grid-cols-2 gap-3 mt-3">
-        <div>
-          <label class="field-label">出发时刻(可选)</label>
-          <input type="time" v-model="form.departTime" class="field" />
-        </div>
-        <div>
-          <label class="field-label">耗时(分钟,可选,默认按里程估算)</label>
-          <input type="number" min="1" v-model.number="form.durationMin" class="field" />
-        </div>
-      </div>
-      <div class="mt-3">
-        <label class="field-label">备注</label>
-        <input v-model="form.notes" class="field" />
-      </div>
+        <!-- 距离预估徽章 -->
+        <v-alert
+          v-if="preview"
+          type="info"
+          variant="tonal"
+          density="compact"
+          rounded="lg"
+          class="my-3 font-weight-bold"
+        >
+          预估 {{ preview.label }}: {{ preview.km.toLocaleString() }} km
+        </v-alert>
 
-      <p v-if="errorMsg" class="mt-3 text-sm text-rose-500">{{ errorMsg }}</p>
-      <div class="flex justify-end gap-2 mt-5">
-        <button class="btn btn-ghost" @click="close">取消</button>
-        <button class="btn btn-primary" :disabled="saving" @click="submit">保存并上图</button>
-      </div>
-    </div>
-  </div>
+        <!-- 航班专属表单项 -->
+        <template v-if="isFlight">
+          <v-row dense class="mt-1">
+            <v-col cols="12" sm="6">
+              <v-select
+                :model-value="customAircraft ? '__custom' : form.aircraft"
+                @update:model-value="onAircraftChange"
+                :items="aircraftOptions"
+                label="执飞机型"
+                :hint="bodyHint ? `机型级别: ${bodyHint}客机` : undefined"
+                persistent-hint
+                density="compact"
+                variant="outlined"
+                clearable
+              />
+              <v-text-field
+                v-if="customAircraft"
+                v-model="form.aircraft"
+                label="输入自定义机型"
+                placeholder="如 A330-200"
+                density="compact"
+                variant="outlined"
+                class="mt-2"
+              />
+            </v-col>
+
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model="form.registration"
+                label="机身注册号"
+                placeholder="如 B-1234"
+                :error="!!form.registration && !REG_RE.test(form.registration.toUpperCase())"
+                density="compact"
+                variant="outlined"
+              />
+            </v-col>
+
+            <v-col cols="12" sm="6">
+              <v-select
+                v-model="form.cabin"
+                :items="cabinList"
+                label="客舱等级"
+                density="compact"
+                variant="outlined"
+              />
+            </v-col>
+
+            <v-col cols="12" sm="6">
+              <v-text-field
+                v-model="form.seat"
+                label="座位号"
+                placeholder="如 41K"
+                :hint="seatHint ? `位置: ${seatHint}` : undefined"
+                persistent-hint
+                density="compact"
+                variant="outlined"
+              />
+            </v-col>
+          </v-row>
+        </template>
+
+        <!-- 列车专属表单项 -->
+        <template v-else>
+          <v-row dense class="mt-1">
+            <v-col cols="12" sm="6">
+              <v-select
+                v-model="form.trainModel"
+                :items="trainModelOptions"
+                label="车型"
+                :hint="familyHint ? `谱系: ${familyHint}` : undefined"
+                persistent-hint
+                density="compact"
+                variant="outlined"
+                clearable
+              />
+            </v-col>
+
+            <v-col cols="12" sm="6">
+              <v-select
+                v-model="form.seatClass"
+                :items="seatClassList"
+                label="席别"
+                density="compact"
+                variant="outlined"
+              />
+            </v-col>
+          </v-row>
+        </template>
+
+        <!-- 出发时刻与耗时 -->
+        <v-row dense class="mt-1">
+          <v-col cols="12" sm="6">
+            <v-text-field
+              v-model="form.departTime"
+              type="time"
+              label="出发时刻 (可选)"
+              density="compact"
+              variant="outlined"
+            />
+          </v-col>
+
+          <v-col cols="12" sm="6">
+            <v-text-field
+              v-model.number="form.durationMin"
+              type="number"
+              min="1"
+              label="耗时 (分钟，可选)"
+              placeholder="默认按里程算法自动估算"
+              density="compact"
+              variant="outlined"
+            />
+          </v-col>
+        </v-row>
+
+        <v-text-field
+          v-model="form.notes"
+          label="行程备注 (可选)"
+          placeholder="如：出差商务、旅行度假"
+          density="compact"
+          variant="outlined"
+          class="mt-1"
+        />
+
+        <v-alert
+          v-if="errorMsg"
+          type="error"
+          variant="tonal"
+          density="compact"
+          class="mt-2"
+        >
+          {{ errorMsg }}
+        </v-alert>
+      </v-card-text>
+
+      <v-divider />
+
+      <v-card-actions class="pa-3">
+        <v-spacer />
+        <v-btn variant="text" @click="close">取消</v-btn>
+        <v-btn
+          color="primary"
+          variant="flat"
+          :loading="saving"
+          @click="submit"
+        >
+          保存并上图
+        </v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>

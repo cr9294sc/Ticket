@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { ref, computed } from "vue";
-import { X, Search, Pencil, Trash2, Plane, Train, Download, Upload, RotateCcw } from "lucide-vue-next";
 import { useTripStore } from "../stores/useTripStore";
 import { useUiStore } from "../stores/useUiStore";
 import { tripsToCsv, tripsToJson, download, parseImport, materialize } from "../core/io";
@@ -13,9 +12,28 @@ const message = ref("");
 const fileRef = ref<HTMLInputElement | null>(null);
 
 const haystack = (t: TripEntity) =>
-  [t.date, t.code, t.originId, t.originName, t.originCity, t.destId, t.destName, t.destCity, t.airlineName,
-   t.aircraft, t.registration, t.cabin, t.seat, t.trainModel, t.seatClass, t.notes, t.type === "FLIGHT" ? "航班 飞机" : "高铁 铁路 火车"]
-    .filter(Boolean).join(" ").toLowerCase();
+  [
+    t.date,
+    t.code,
+    t.originId,
+    t.originName,
+    t.originCity,
+    t.destId,
+    t.destName,
+    t.destCity,
+    t.airlineName,
+    t.aircraft,
+    t.registration,
+    t.cabin,
+    t.seat,
+    t.trainModel,
+    t.seatClass,
+    t.notes,
+    t.type === "FLIGHT" ? "航班 飞机" : "高铁 铁路 火车",
+  ]
+    .filter(Boolean)
+    .join(" ")
+    .toLowerCase();
 
 const list = computed(() => {
   const kw = query.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -24,74 +42,178 @@ const list = computed(() => {
 });
 
 const remove = async (t: TripEntity) => {
-  if (confirm(`删除 ${t.date} ${t.code}(${t.originCity} → ${t.destCity})?`)) await store.deleteTrip(t.id);
+  if (confirm(`删除 ${t.date} ${t.code} (${t.originCity} → ${t.destCity})?`)) {
+    await store.deleteTrip(t.id);
+  }
 };
 
-const exportCsv = () => download(`travel-trips-${new Date().toISOString().slice(0, 10)}.csv`, tripsToCsv(store.allTrips.value), "text/csv;charset=utf-8");
-const exportJson = () => download(`travel-trips-${new Date().toISOString().slice(0, 10)}.json`, tripsToJson(store.allTrips.value), "application/json");
+const exportCsv = () =>
+  download(
+    `travel-trips-${new Date().toISOString().slice(0, 10)}.csv`,
+    tripsToCsv(store.allTrips.value),
+    "text/csv;charset=utf-8",
+  );
+
+const exportJson = () =>
+  download(
+    `travel-trips-${new Date().toISOString().slice(0, 10)}.json`,
+    tripsToJson(store.allTrips.value),
+    "application/json",
+  );
 
 const onFile = async (e: Event) => {
   const f = (e.target as HTMLInputElement).files?.[0];
   if (!f) return;
   const text = await f.text();
-  const { trips, errors, skipped } = materialize(parseImport(text, f.name), store.allTrips.value);
+  const { trips, errors, skipped } = materialize(
+    parseImport(text, f.name),
+    store.allTrips.value,
+  );
   if (trips.length) await store.importTrips(trips);
-  message.value = `导入 ${trips.length} 条,跳过重复 ${skipped} 条` + (errors.length ? `,失败 ${errors.length} 条:${errors.slice(0, 3).join(";")}` : "");
+  message.value =
+    `导入 ${trips.length} 条，跳过重复 ${skipped} 条` +
+    (errors.length ? `，失败 ${errors.length} 条: ${errors.slice(0, 3).join(";")}` : "");
   (e.target as HTMLInputElement).value = "";
 };
 
 const reset = async () => {
-  if (confirm("清除所有浏览器本地改动(新增/修改/删除),恢复到 CSV 基线?")) {
+  if (confirm("清除所有浏览器本地改动(新增/修改/删除)，恢复到 CSV 原始基线?")) {
     await store.resetLocal();
-    message.value = "已恢复到 CSV 基线";
+    message.value = "已成功恢复到 CSV 基线";
   }
 };
 </script>
 
 <template>
-  <transition name="fade">
-    <aside v-if="ui.listOpen.value" class="fixed top-0 right-0 bottom-0 z-30 w-[400px] bg-white/95 dark:bg-slate-900/95 backdrop-blur border-l border-slate-200 dark:border-slate-700 shadow-2xl flex flex-col text-slate-800 dark:text-slate-100">
-      <div class="p-4 flex items-center justify-between border-b border-slate-200 dark:border-slate-700">
-        <h2 class="font-bold">出行记录 <span class="text-xs font-normal text-slate-500">{{ list.length }} / {{ store.allTrips.value.length }}</span></h2>
-        <button @click="ui.listOpen.value = false" class="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700"><X class="w-5 h-5" /></button>
-      </div>
-      <div class="p-3 relative">
-        <Search class="w-4 h-4 absolute left-6 top-6 text-slate-400" />
-        <input v-model="query" class="field pl-9" placeholder="全文搜索:航班号、城市、机型、座位、备注…" />
-      </div>
-      <div class="flex-1 overflow-auto px-3 pb-3 space-y-2">
-        <div v-for="t in list" :key="t.id" @click="ui.focusTripId.value = t.id"
-             class="rounded-xl border border-slate-200 dark:border-slate-700 p-3 cursor-pointer hover:border-sky-500 transition-colors">
-          <div class="flex items-center justify-between text-xs text-slate-500">
-            <span class="flex items-center gap-1"><component :is="t.type === 'FLIGHT' ? Plane : Train" class="w-3.5 h-3.5" />{{ t.date }}</span>
-            <span>{{ t.distanceKm.toLocaleString() }} km</span>
-          </div>
-          <div class="mt-1 font-semibold">{{ t.code }} · {{ t.originCity }} → {{ t.destCity }}</div>
-          <div class="text-xs text-slate-500 truncate">
-            {{ [t.airlineName, t.aircraft, t.registration, t.cabin, t.seat, t.trainModel, t.seatClass, t.notes].filter(Boolean).join(" · ") }}
-          </div>
-          <div class="mt-2 flex gap-2 justify-end">
-            <button class="btn btn-ghost !py-0.5 flex items-center gap-1" @click.stop="ui.openEntry({}, t.id)"><Pencil class="w-3 h-3" />编辑</button>
-            <button class="btn btn-ghost !py-0.5 flex items-center gap-1 hover:!bg-rose-600 hover:!text-white" @click.stop="remove(t)"><Trash2 class="w-3 h-3" />删除</button>
+  <v-navigation-drawer
+    v-model="ui.listOpen.value"
+    location="right"
+    temporary
+    width="420"
+    elevation="16"
+  >
+    <div class="d-flex flex-column h-100">
+      <!-- 抽屉头部 -->
+      <div class="pa-4 border-b d-flex justify-space-between align-center">
+        <div>
+          <div class="text-subtitle-1 font-weight-bold">出行记录管理</div>
+          <div class="text-caption text-medium-emphasis">
+            显示 {{ list.length }} 条 / 共 {{ store.allTrips.value.length }} 条
           </div>
         </div>
-        <p v-if="!list.length" class="text-center text-sm text-slate-500 py-10">没有匹配的记录</p>
+        <v-btn
+          icon="mdi-close"
+          size="small"
+          variant="text"
+          @click="ui.listOpen.value = false"
+        />
       </div>
-      <div class="p-3 border-t border-slate-200 dark:border-slate-700 space-y-2">
-        <p v-if="message" class="text-xs text-sky-500">{{ message }}</p>
-        <div class="flex gap-2 flex-wrap">
-          <button class="btn btn-ghost flex items-center gap-1" @click="exportCsv"><Download class="w-4 h-4" />CSV</button>
-          <button class="btn btn-ghost flex items-center gap-1" @click="exportJson"><Download class="w-4 h-4" />JSON</button>
-          <button class="btn btn-ghost flex items-center gap-1" @click="fileRef?.click()"><Upload class="w-4 h-4" />导入</button>
-          <button class="btn btn-ghost flex items-center gap-1 ml-auto" @click="reset" title="清除本地改动"><RotateCcw class="w-4 h-4" />重置</button>
-        </div>
-        <input ref="fileRef" type="file" accept=".csv,.json" class="hidden" @change="onFile" />
-      </div>
-    </aside>
-  </transition>
-</template>
 
-<style scoped>
-.fade-enter-active, .fade-leave-active { transition: transform 0.2s, opacity 0.2s; }
-.fade-enter-from, .fade-leave-to { transform: translateX(24px); opacity: 0; }
-</style>
+      <!-- 搜索框 -->
+      <div class="pa-3 border-b">
+        <v-text-field
+          v-model="query"
+          placeholder="搜索航班号、城市、机型、备注…"
+          prepend-inner-icon="mdi-magnify"
+          density="compact"
+          variant="outlined"
+          hide-details
+          clearable
+        />
+      </div>
+
+      <!-- 行程列表区 -->
+      <div class="flex-grow-1 overflow-y-auto pa-3 d-flex flex-column ga-2">
+        <v-card
+          v-for="t in list"
+          :key="t.id"
+          elevation="1"
+          variant="outlined"
+          rounded="lg"
+          class="pa-3 cursor-pointer hover:border-primary transition-all"
+          @click="ui.focusTripId.value = t.id"
+        >
+          <div class="d-flex justify-space-between align-center text-caption text-medium-emphasis mb-1">
+            <span class="d-flex align-center ga-1 font-weight-bold">
+              <v-icon
+                :icon="t.type === 'FLIGHT' ? 'mdi-airplane' : 'mdi-train'"
+                size="14"
+                :color="t.type === 'FLIGHT' ? 'amber-darken-2' : 'deep-orange'"
+              />
+              {{ t.date }}
+            </span>
+            <span class="font-mono">{{ t.distanceKm.toLocaleString() }} km</span>
+          </div>
+
+          <div class="text-subtitle-2 font-weight-bold mb-1">
+            {{ t.code }} · {{ t.originCity }} → {{ t.destCity }}
+          </div>
+
+          <div class="text-caption text-medium-emphasis text-truncate mb-2">
+            {{
+              [
+                t.airlineName,
+                t.aircraft,
+                t.registration,
+                t.cabin,
+                t.seat,
+                t.trainModel,
+                t.seatClass,
+                t.notes,
+              ]
+                .filter(Boolean)
+                .join(" · ") || "无额外备注"
+            }}
+          </div>
+
+          <div class="d-flex justify-end ga-1">
+            <v-btn
+              size="x-small"
+              variant="tonal"
+              prepend-icon="mdi-pencil"
+              @click.stop="ui.openEntry({}, t.id)"
+            >
+              编辑
+            </v-btn>
+            <v-btn
+              size="x-small"
+              variant="tonal"
+              color="error"
+              prepend-icon="mdi-delete-outline"
+              @click.stop="remove(t)"
+            >
+              删除
+            </v-btn>
+          </div>
+        </v-card>
+
+        <div v-if="!list.length" class="text-center py-10 text-medium-emphasis text-caption">
+          没有匹配的行程记录
+        </div>
+      </div>
+
+      <!-- 抽屉底部工具栏 -->
+      <div class="pa-3 border-t">
+        <div v-if="message" class="text-caption text-primary mb-2">
+          {{ message }}
+        </div>
+        <div class="d-flex flex-wrap ga-1.5 align-center">
+          <v-btn size="x-small" variant="outlined" prepend-icon="mdi-download" @click="exportCsv">
+            CSV
+          </v-btn>
+          <v-btn size="x-small" variant="outlined" prepend-icon="mdi-download" @click="exportJson">
+            JSON
+          </v-btn>
+          <v-btn size="x-small" variant="outlined" prepend-icon="mdi-upload" @click="fileRef?.click()">
+            导入文件
+          </v-btn>
+          <v-spacer />
+          <v-btn size="x-small" variant="text" color="error" prepend-icon="mdi-restore" @click="reset">
+            恢复基线
+          </v-btn>
+        </div>
+        <input ref="fileRef" type="file" accept=".csv,.json" class="d-none" @change="onFile" />
+      </div>
+    </div>
+  </v-navigation-drawer>
+</template>

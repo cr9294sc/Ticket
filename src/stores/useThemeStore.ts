@@ -1,5 +1,6 @@
 import { ref, computed } from "vue";
 import type { ColorScheme } from "../types/travel";
+import { vuetify } from "../plugins/vuetify";
 
 export const LIGHT_THEME: ColorScheme = {
   bg: "#F1F5F9",
@@ -70,6 +71,7 @@ export function useThemeStore() {
     isDark.value = !isDark.value;
     localStorage.setItem("theme-mode", isDark.value ? "dark" : "light");
     syncDocumentClass();
+    vuetify.theme.global.name.value = isDark.value ? "dark" : "light";
   };
 
   const currentTheme = computed<ColorScheme>(() =>

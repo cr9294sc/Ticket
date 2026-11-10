@@ -1,18 +1,6 @@
 <script setup lang="ts">
-import { ref, onMounted, computed } from "vue";
+import { ref, onMounted } from "vue";
 import { useTripStore } from "../stores/useTripStore";
-import {
-  X,
-  UploadCloud,
-  FileSpreadsheet,
-  PlusCircle,
-  Send,
-  CheckCircle2,
-  AlertCircle,
-  Loader2,
-  RefreshCw,
-  GitBranch,
-} from "lucide-vue-next";
 
 const props = defineProps<{
   isOpen: boolean;
@@ -34,7 +22,6 @@ const statusMessage = ref<{ type: "success" | "error"; text: string } | null>(
   null,
 );
 
-// Quick add form state
 const newTrip = ref({
   date: new Date().toISOString().split("T")[0],
   type: "flight",
@@ -44,7 +31,6 @@ const newTrip = ref({
   notes: "",
 });
 
-// Git push state
 const commitMessage = ref("Update travel records");
 const isPushing = ref(false);
 const pushLogs = ref("");
@@ -111,7 +97,6 @@ const saveCsvData = async (customContent?: string) => {
       text: data.message || "数据已更新并成功重新生成！",
     };
 
-    // Reload trip store
     await tripStore.fetchData();
   } catch (err: any) {
     statusMessage.value = {
@@ -137,7 +122,6 @@ const handleQuickAdd = async () => {
     return;
   }
 
-  // Ensure CSV header exists
   let current = csvContent.value.trim();
   if (!current.startsWith("date,type,code,from,to,notes")) {
     current = "date,type,code,from,to,notes\n" + current;
@@ -148,7 +132,6 @@ const handleQuickAdd = async () => {
 
   await saveCsvData(updatedCsv);
 
-  // Clear form on success
   if (statusMessage.value?.type === "success") {
     newTrip.value.code = "";
     newTrip.value.from = "";
@@ -210,323 +193,220 @@ const handleGitPush = async () => {
 </script>
 
 <template>
-  <div
-    v-if="isOpen"
-    class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-md animate-fadeIn"
-    @click.self="emit('close')"
+  <v-dialog
+    :model-value="isOpen"
+    @update:model-value="emit('close')"
+    max-width="700"
+    scrollable
   >
-    <div
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl shadow-2xl w-full max-w-2xl overflow-hidden flex flex-col max-h-[90vh]"
-    >
-      <!-- Header -->
-      <div
-        class="p-5 pb-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between"
-      >
-        <div class="flex items-center gap-2.5">
-          <div
-            class="w-9 h-9 rounded-2xl bg-gradient-to-tr from-amber-500 to-amber-400 flex items-center justify-center text-white shadow-md shadow-amber-500/20"
-          >
-            <UploadCloud class="w-5 h-5" />
-          </div>
-          <div>
-            <h2 class="text-base font-bold text-slate-900 dark:text-white">
-              旅行轨迹数据管理
-            </h2>
-            <p class="text-[11px] text-slate-400 dark:text-slate-500">
-              {{
-                isDev
-                  ? "本地开发环境：支持直接录入、批量导入与自动同步"
-                  : "线上静态展示模式（请在本地 npm run dev 录入新数据并推送）"
-              }}
-            </p>
-          </div>
-        </div>
+    <v-card rounded="xl" elevation="16">
+      <v-card-item class="border-b">
+        <template #prepend>
+          <v-icon icon="mdi-database-sync" color="primary" class="mr-2" />
+        </template>
+        <v-card-title class="font-weight-bold">
+          数据管理与持久化中心
+        </v-card-title>
+        <template #append>
+          <v-btn icon="mdi-close" variant="text" size="small" @click="emit('close')" />
+        </template>
+      </v-card-item>
 
-        <button
-          @click="emit('close')"
-          class="w-8 h-8 rounded-full hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-400 flex items-center justify-center transition-colors"
-        >
-          <X class="w-4 h-4" />
-        </button>
-      </div>
+      <v-tabs v-model="activeTab" color="primary" density="compact">
+        <v-tab value="QUICK_ADD" prepend-icon="mdi-plus-box-outline">快捷追加</v-tab>
+        <v-tab value="CSV_EDIT" prepend-icon="mdi-file-delimited-outline">CSV 原文编辑</v-tab>
+        <v-tab v-if="isDev" value="GIT_PUSH" prepend-icon="mdi-git">Git 云同步</v-tab>
+      </v-tabs>
 
-      <!-- Tabs Navigation -->
-      <div
-        class="px-5 pt-3 flex gap-2 border-b border-slate-100 dark:border-slate-800/80 text-xs font-medium"
-      >
-        <button
-          @click="activeTab = 'QUICK_ADD'"
-          :class="[
-            'pb-2.5 px-2.5 flex items-center gap-1.5 transition-all border-b-2',
-            activeTab === 'QUICK_ADD'
-              ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold'
-              : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white',
-          ]"
-        >
-          <PlusCircle class="w-3.5 h-3.5" />
-          <span>单条快速录入</span>
-        </button>
+      <v-divider />
 
-        <button
-          @click="activeTab = 'CSV_EDIT'"
-          :class="[
-            'pb-2.5 px-2.5 flex items-center gap-1.5 transition-all border-b-2',
-            activeTab === 'CSV_EDIT'
-              ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold'
-              : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white',
-          ]"
-        >
-          <FileSpreadsheet class="w-3.5 h-3.5" />
-          <span>CSV 批量导入/编辑</span>
-        </button>
-
-        <button
-          @click="activeTab = 'GIT_PUSH'"
-          :class="[
-            'pb-2.5 px-2.5 flex items-center gap-1.5 transition-all border-b-2',
-            activeTab === 'GIT_PUSH'
-              ? 'border-amber-500 text-amber-600 dark:text-amber-400 font-semibold'
-              : 'border-transparent text-slate-500 hover:text-slate-900 dark:hover:text-white',
-          ]"
-        >
-          <GitBranch class="w-3.5 h-3.5" />
-          <span>推送到 GitHub</span>
-        </button>
-      </div>
-
-      <!-- Modal Content Body -->
-      <div class="p-5 overflow-y-auto flex-1 flex flex-col gap-4 text-xs">
-        <!-- Status Banner -->
-        <div
+      <v-card-text class="pa-4">
+        <!-- 状态反馈提示条 -->
+        <v-alert
           v-if="statusMessage"
-          :class="[
-            'p-3 rounded-xl flex items-start gap-2 text-xs font-medium',
-            statusMessage.type === 'success'
-              ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20'
-              : 'bg-rose-500/10 text-rose-700 dark:text-rose-400 border border-rose-500/20',
-          ]"
+          :type="statusMessage.type"
+          variant="tonal"
+          density="compact"
+          class="mb-3"
         >
-          <CheckCircle2
-            v-if="statusMessage.type === 'success'"
-            class="w-4 h-4 shrink-0 mt-0.5"
-          />
-          <AlertCircle v-else class="w-4 h-4 shrink-0 mt-0.5" />
-          <div class="flex-1 break-all">{{ statusMessage.text }}</div>
-        </div>
+          {{ statusMessage.text }}
+        </v-alert>
 
-        <!-- Tab 1: Quick Add -->
-        <div v-if="activeTab === 'QUICK_ADD'" class="flex flex-col gap-3.5">
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div>
-              <label
-                class="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >出行日期</label
-              >
-              <input
-                type="date"
+        <!-- 1. 快捷追加到 CSV -->
+        <div v-if="activeTab === 'QUICK_ADD'">
+          <div class="text-caption text-medium-emphasis mb-3">
+            直接向 <code class="font-mono">data/my_trips.csv</code> 追加单行记录，保存后自动触发后台 Python 几何预处理。
+          </div>
+
+          <v-row dense>
+            <v-col cols="12" sm="6">
+              <v-text-field
                 v-model="newTrip.date"
-                class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+                type="date"
+                label="出行日期 *"
+                density="compact"
+                variant="outlined"
               />
-            </div>
+            </v-col>
 
-            <div>
-              <label
-                class="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >出行类型</label
-              >
-              <select
+            <v-col cols="12" sm="6">
+              <v-select
                 v-model="newTrip.type"
-                class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
-              >
-                <option value="flight">飞机 (Flight)</option>
-                <option value="hsr">高铁 (High-Speed Rail)</option>
-              </select>
-            </div>
+                :items="[
+                  { title: '航班 (flight)', value: 'flight' },
+                  { title: '高铁/火车 (hsr)', value: 'hsr' },
+                ]"
+                label="出行类别 *"
+                density="compact"
+                variant="outlined"
+              />
+            </v-col>
 
-            <div>
-              <label
-                class="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >班次号 (如 CA1501 / G1)</label
-              >
-              <input
-                type="text"
+            <v-col cols="12" sm="4">
+              <v-text-field
                 v-model="newTrip.code"
-                placeholder="例如: CA1501 或 G1"
-                class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+                label="班次代码 *"
+                placeholder="如 CA1501 / G1"
+                density="compact"
+                variant="outlined"
               />
-            </div>
+            </v-col>
 
-            <div>
-              <label
-                class="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >备注说明 (可选)</label
-              >
-              <input
-                type="text"
-                v-model="newTrip.notes"
-                placeholder="例如: 商务出差 / 度假旅游"
-                class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
-              />
-            </div>
-
-            <div>
-              <label
-                class="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >出发地 (三字码/站名/经纬度)</label
-              >
-              <input
-                type="text"
+            <v-col cols="12" sm="4">
+              <v-text-field
                 v-model="newTrip.from"
-                placeholder="如: PEK 或 北京南 或 东京"
-                class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+                label="出发地 *"
+                placeholder="PEK / 北京南"
+                density="compact"
+                variant="outlined"
               />
-            </div>
+            </v-col>
 
-            <div>
-              <label
-                class="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-                >目的地 (三字码/站名/经纬度)</label
-              >
-              <input
-                type="text"
+            <v-col cols="12" sm="4">
+              <v-text-field
                 v-model="newTrip.to"
-                placeholder="如: SHA 或 上海虹桥 或 伦敦"
-                class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+                label="目的地 *"
+                placeholder="SHA / 上海虹桥"
+                density="compact"
+                variant="outlined"
               />
-            </div>
-          </div>
+            </v-col>
 
-          <button
-            @click="handleQuickAdd"
-            :disabled="isSaving"
-            class="mt-2 w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-600 hover:to-amber-700 text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-amber-500/25 active:scale-98 transition-all disabled:opacity-50"
-          >
-            <Loader2 v-if="isSaving" class="w-4 h-4 animate-spin" />
-            <PlusCircle v-else class="w-4 h-4" />
-            <span>追加此条记录并保存同步</span>
-          </button>
+            <v-col cols="12">
+              <v-text-field
+                v-model="newTrip.notes"
+                label="备注 (选填)"
+                placeholder="如出差、旅游"
+                density="compact"
+                variant="outlined"
+              />
+            </v-col>
+          </v-row>
+
+          <div class="d-flex justify-end mt-2">
+            <v-btn
+              color="primary"
+              variant="flat"
+              prepend-icon="mdi-plus"
+              :loading="isSaving"
+              @click="handleQuickAdd"
+            >
+              追加写入 CSV
+            </v-btn>
+          </div>
         </div>
 
-        <!-- Tab 2: CSV Batch Editor -->
-        <div v-else-if="activeTab === 'CSV_EDIT'" class="flex flex-col gap-3">
-          <div class="flex items-center justify-between">
-            <span class="text-slate-500 dark:text-slate-400">
-              编辑或粘贴你的 <code>my_trips.csv</code> 数据：
+        <!-- 2. CSV 编辑 -->
+        <div v-else-if="activeTab === 'CSV_EDIT'">
+          <div class="d-flex justify-space-between align-center mb-2">
+            <span class="text-caption text-medium-emphasis">
+              直接编辑 <code class="font-mono">data/my_trips.csv</code> 全量内容
             </span>
-            <label
-              class="cursor-pointer px-3 py-1.5 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-semibold flex items-center gap-1.5 transition-colors"
-            >
-              <UploadCloud class="w-3.5 h-3.5" />
-              <span>上传 .csv 文件</span>
-              <input
-                type="file"
-                accept=".csv"
-                class="hidden"
-                @change="handleFileUpload"
-              />
-            </label>
+            <div class="d-flex ga-1">
+              <label class="v-btn v-btn--density-compact v-btn--size-x-small v-btn--variant-outlined rounded-lg cursor-pointer">
+                <span>载入本地文件</span>
+                <input type="file" accept=".csv" class="d-none" @change="handleFileUpload" />
+              </label>
+              <v-btn
+                v-if="isDev"
+                size="x-small"
+                variant="outlined"
+                prepend-icon="mdi-refresh"
+                :loading="isLoadingCsv"
+                @click="loadCsvData"
+              >
+                重载
+              </v-btn>
+            </div>
           </div>
 
-          <textarea
+          <v-textarea
             v-model="csvContent"
-            rows="10"
-            placeholder="date,type,code,from,to,notes"
-            class="w-full font-mono text-xs p-3 rounded-2xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-amber-500/50"
+            rows="12"
+            density="compact"
+            variant="outlined"
+            class="font-mono"
+            hide-details
           />
 
-          <div class="flex items-center justify-between">
-            <button
-              @click="loadCsvData"
-              :disabled="isLoadingCsv"
-              class="px-3 py-2 rounded-xl bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300 font-medium flex items-center gap-1.5 transition-colors"
+          <div class="d-flex justify-end mt-3">
+            <v-btn
+              color="primary"
+              variant="flat"
+              prepend-icon="mdi-content-save"
+              :loading="isSaving"
+              @click="saveCsvData()"
             >
-              <RefreshCw
-                :class="['w-3.5 h-3.5', isLoadingCsv ? 'animate-spin' : '']"
-              />
-              <span>重新拉取当前文件</span>
-            </button>
-
-            <button
-              @click="() => saveCsvData()"
-              :disabled="isSaving"
-              class="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-semibold flex items-center gap-2 shadow-md shadow-amber-500/20 active:scale-95 transition-all disabled:opacity-50"
-            >
-              <Loader2 v-if="isSaving" class="w-4 h-4 animate-spin" />
-              <CheckCircle2 v-else class="w-4 h-4" />
-              <span>保存并重新生成数据</span>
-            </button>
+              保存并重新预处理
+            </v-btn>
           </div>
         </div>
 
-        <!-- Tab 3: Git Push to GitHub -->
-        <div v-else class="flex flex-col gap-3.5">
-          <div
-            class="p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/80 dark:border-slate-700/60 flex flex-col gap-2"
-          >
-            <div
-              class="flex items-center gap-2 font-semibold text-slate-800 dark:text-slate-200"
-            >
-              <GitBranch class="w-4 h-4 text-amber-500" />
-              <span>一键推送到 GitHub 远程仓库与 GitHub Pages</span>
-            </div>
-            <p class="text-slate-500 dark:text-slate-400 leading-relaxed">
-              在本地保存数据后，点击下方推送按钮将自动打包并推送最新的行程数据与静态文件至
-              GitHub，GitHub Pages 线上站点会自动同步展示。
-            </p>
+        <!-- 3. Git Push -->
+        <div v-else-if="activeTab === 'GIT_PUSH' && isDev">
+          <div class="text-caption text-medium-emphasis mb-3">
+            将本地更新的行程数据一键自动提交并推送至 GitHub 仓库。
           </div>
 
-          <div>
-            <label
-              class="block font-semibold text-slate-700 dark:text-slate-300 mb-1"
-              >本次提交说明 (Commit Message)</label
-            >
-            <input
-              type="text"
-              v-model="commitMessage"
-              placeholder="例如: Update travel traces data"
-              class="w-full px-3 py-2 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-amber-500/50"
-            />
-          </div>
+          <v-text-field
+            v-model="commitMessage"
+            label="Git 提交信息"
+            density="compact"
+            variant="outlined"
+            class="mb-3"
+          />
 
-          <button
-            @click="handleGitPush"
-            :disabled="isPushing"
-            class="w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-700 hover:to-teal-700 text-white font-semibold flex items-center justify-center gap-2 shadow-lg shadow-emerald-600/25 active:scale-98 transition-all disabled:opacity-50"
-          >
-            <Loader2 v-if="isPushing" class="w-4 h-4 animate-spin" />
-            <Send v-else class="w-4 h-4" />
-            <span>立即一键 Git Push 推送到远程仓库</span>
-          </button>
+          <v-textarea
+            v-if="pushLogs"
+            v-model="pushLogs"
+            label="推送执行日志"
+            readonly
+            rows="6"
+            density="compact"
+            variant="outlined"
+            class="font-mono mb-3"
+          />
 
-          <!-- Push Terminal Logs -->
-          <div v-if="pushLogs" class="mt-2">
-            <span
-              class="font-semibold text-slate-500 dark:text-slate-400 block mb-1"
-              >执行输出日志:</span
+          <div class="d-flex justify-end">
+            <v-btn
+              color="secondary"
+              variant="flat"
+              prepend-icon="mdi-git"
+              :loading="isPushing"
+              @click="handleGitPush"
             >
-            <pre
-              class="p-3 rounded-2xl bg-slate-950 text-emerald-400 font-mono text-[11px] overflow-x-auto max-h-36 whitespace-pre-wrap"
-              >{{ pushLogs }}</pre
-            >
+              推送至 GitHub 远端
+            </v-btn>
           </div>
         </div>
-      </div>
-    </div>
-  </div>
+      </v-card-text>
+
+      <v-divider />
+
+      <v-card-actions class="pa-3">
+        <v-spacer />
+        <v-btn variant="text" @click="emit('close')">关闭</v-btn>
+      </v-card-actions>
+    </v-card>
+  </v-dialog>
 </template>
-
-<style scoped>
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: scale(0.98);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
-}
-.animate-fadeIn {
-  animation: fadeIn 0.2s ease-out;
-}
-</style>

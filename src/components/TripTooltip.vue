@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { computed } from "vue";
 import type { TripEntity } from "../types/travel";
-import { Plane, Train, Calendar, Navigation } from "lucide-vue-next";
 
 const props = defineProps<{
   trip: TripEntity;
@@ -9,15 +8,15 @@ const props = defineProps<{
   y: number;
 }>();
 
-// Ensure tooltip stays on screen
+// 保证悬浮卡片在屏幕内正常展示
 const style = computed(() => {
   const offsetX = 16;
   const offsetY = 16;
-  const isRight = props.x > window.innerWidth - 260;
-  const isBottom = props.y > window.innerHeight - 200;
+  const isRight = props.x > window.innerWidth - 300;
+  const isBottom = props.y > window.innerHeight - 240;
 
-  const left = isRight ? `${props.x - 260}px` : `${props.x + offsetX}px`;
-  const top = isBottom ? `${props.y - 180}px` : `${props.y + offsetY}px`;
+  const left = isRight ? `${props.x - 300}px` : `${props.x + offsetX}px`;
+  const top = isBottom ? `${props.y - 220}px` : `${props.y + offsetY}px`;
 
   return {
     left,
@@ -27,103 +26,114 @@ const style = computed(() => {
 </script>
 
 <template>
-  <div
+  <v-card
     :style="style"
-    class="fixed pointer-events-none z-50 w-72 glass-panel bg-slate-900/90 dark:bg-slate-950/95 border border-sky-500/30 dark:border-cyan-500/40 rounded-2xl p-4 shadow-2xl backdrop-blur-xl text-xs text-slate-200 transition-all duration-75 select-none"
+    elevation="12"
+    rounded="xl"
+    class="fixed pointer-events-none z-50 pa-3 text-caption select-none"
+    style="width: 290px;"
   >
-    <!-- Header HUD: Type, Code & Badge -->
-    <div class="flex items-center justify-between border-b border-slate-700/80 pb-2 mb-2.5">
-      <div class="flex items-center gap-2">
-        <div
-          class="w-7 h-7 rounded-lg flex items-center justify-center text-slate-950 font-bold shadow-sm"
-          :style="{
-            backgroundColor: trip.type === 'FLIGHT' ? '#4DFFB4' : '#FF9F43',
-          }"
+    <!-- Header: 交通类型、班次代码 -->
+    <div class="d-flex align-center justify-space-between pb-2 mb-2 border-b">
+      <div class="d-flex align-center ga-2">
+        <v-avatar
+          size="28"
+          rounded="lg"
+          :color="trip.type === 'FLIGHT' ? 'primary' : 'secondary'"
         >
-          <Plane v-if="trip.type === 'FLIGHT'" class="w-4 h-4" />
-          <Train v-else class="w-4 h-4" />
-        </div>
+          <v-icon
+            :icon="trip.type === 'FLIGHT' ? 'mdi-airplane' : 'mdi-train'"
+            size="16"
+            color="white"
+          />
+        </v-avatar>
         <div>
-          <div class="font-mono font-extrabold text-sm tracking-wider text-white">
+          <div class="font-mono font-weight-black text-subtitle-2 line-height-1">
             {{ trip.code }}
           </div>
-          <div class="text-[10px] text-slate-400">
-            {{ trip.type === 'FLIGHT' ? (trip.airlineName || '航空出行') : (trip.railClass === 'CLASSIC' ? '普速列车' : '高速动车') }}
+          <div class="text-caption text-medium-emphasis">
+            {{
+              trip.type === "FLIGHT"
+                ? trip.airlineName || "民航飞行"
+                : trip.railClass === "CLASSIC"
+                ? "普速列车"
+                : "高速动车"
+            }}
           </div>
         </div>
       </div>
-      <div class="text-right">
-        <span
-          class="px-2 py-0.5 rounded-full text-[10px] font-semibold border"
-          :class="trip.type === 'FLIGHT' ? 'border-emerald-500/40 text-emerald-300 bg-emerald-500/10' : 'border-amber-500/40 text-amber-300 bg-amber-500/10'"
-        >
-          {{ trip.type === 'FLIGHT' ? 'BOARDING PASS' : 'TRAIN TICKET' }}
-        </span>
-      </div>
+
+      <v-chip
+        size="x-small"
+        :color="trip.type === 'FLIGHT' ? 'primary' : 'secondary'"
+        variant="tonal"
+        class="font-weight-bold"
+      >
+        {{ trip.type === "FLIGHT" ? "AIR TICKET" : "TRAIN TICKET" }}
+      </v-chip>
     </div>
 
-    <!-- Origin -> Destination Airport/Station Codes & Names -->
-    <div class="flex items-center justify-between text-white my-2 px-1">
-      <div class="flex flex-col">
-        <span class="font-mono text-lg font-black text-sky-400 tracking-wider">
-          {{ trip.type === 'FLIGHT' ? trip.originId : trip.originCity }}
+    <!-- 起始点与距离 -->
+    <div class="d-flex align-center justify-space-between my-2 px-1">
+      <div class="d-flex flex-column">
+        <span class="font-mono text-subtitle-1 font-weight-black text-primary">
+          {{ trip.type === "FLIGHT" ? trip.originId : trip.originCity }}
         </span>
-        <span class="text-[11px] text-slate-300 truncate max-w-[90px]">
+        <span class="text-caption text-medium-emphasis text-truncate" style="max-width: 90px;">
           {{ trip.originName }}
         </span>
       </div>
-      <div class="flex flex-col items-center px-2">
-        <span class="text-[10px] text-sky-400/80 font-mono">✈ ━━━</span>
-        <span class="text-[11px] font-bold text-amber-400 font-mono">
+
+      <div class="d-flex flex-column align-center px-1">
+        <span class="text-caption font-mono text-medium-emphasis">✈ ━━━</span>
+        <span class="font-weight-black font-mono text-caption text-secondary">
           {{ trip.distanceKm.toLocaleString() }} km
         </span>
-        <span v-if="trip.durationMin" class="text-[10px] text-slate-400">
+        <span v-if="trip.durationMin" class="text-caption text-medium-emphasis">
           约 {{ Math.floor(trip.durationMin / 60) }}h{{ trip.durationMin % 60 }}m
         </span>
       </div>
-      <div class="flex flex-col items-end">
-        <span class="font-mono text-lg font-black text-sky-400 tracking-wider">
-          {{ trip.type === 'FLIGHT' ? trip.destId : trip.destCity }}
+
+      <div class="d-flex flex-column align-end">
+        <span class="font-mono text-subtitle-1 font-weight-black text-primary">
+          {{ trip.type === "FLIGHT" ? trip.destId : trip.destCity }}
         </span>
-        <span class="text-[11px] text-slate-300 truncate max-w-[90px]">
+        <span class="text-caption text-medium-emphasis text-truncate" style="max-width: 90px;">
           {{ trip.destName }}
         </span>
       </div>
     </div>
 
-    <!-- Metadata Grid: Aircraft / Train model, Cabin / Seat -->
-    <div class="mt-2.5 pt-2 border-t border-dashed border-slate-700/80 grid grid-cols-2 gap-2 text-[11px]">
+    <!-- 载具型号与席别 -->
+    <div class="pt-2 border-t d-flex justify-space-between text-caption text-medium-emphasis">
       <div>
-        <span class="text-slate-400 text-[10px] block">机型 / 车型</span>
-        <span class="font-medium text-slate-200 truncate block">
-          {{ trip.aircraft || trip.trainModel || '标准配置' }}
-          <span v-if="trip.aircraftBody" class="text-[10px] text-sky-400">({{ trip.aircraftBody === 'WIDE' ? '宽体' : '窄体' }})</span>
+        <span>机型 / 车型：</span>
+        <span class="font-weight-bold">
+          {{ trip.aircraft || trip.trainModel || "标准客舱" }}
         </span>
       </div>
       <div>
-        <span class="text-slate-400 text-[10px] block">席别 / 座位</span>
-        <span class="font-medium text-slate-200 truncate block">
-          {{ [trip.cabin || trip.seatClass, trip.seat].filter(Boolean).join(' · ') || '自由席' }}
+        <span>席位：</span>
+        <span class="font-weight-bold">
+          {{ [trip.cabin || trip.seatClass, trip.seat].filter(Boolean).join(" ") || "自由席" }}
         </span>
       </div>
     </div>
 
-    <!-- Date, Time & Notes Footer -->
-    <div class="mt-2 pt-2 border-t border-slate-800 flex flex-col gap-1 text-[11px] text-slate-400">
-      <div class="flex items-center justify-between">
-        <div class="flex items-center gap-1.5">
-          <Calendar class="w-3 h-3 text-sky-400" />
-          <span>{{ trip.date }}</span>
-          <span v-if="trip.departTime" class="text-slate-300 font-mono font-medium">{{ trip.departTime }}</span>
-        </div>
-        <span v-if="trip.registration" class="font-mono text-[10px] text-slate-400 bg-slate-800 px-1 rounded">
-          {{ trip.registration }}
-        </span>
+    <!-- 日期与备注 -->
+    <div class="pt-1 mt-1 border-t d-flex align-center justify-space-between text-caption text-medium-emphasis">
+      <div class="d-flex align-center ga-1">
+        <v-icon icon="mdi-calendar-blank-outline" size="12" />
+        <span>{{ trip.date }}</span>
+        <span v-if="trip.departTime" class="font-mono ml-1">{{ trip.departTime }}</span>
       </div>
-      <div v-if="trip.notes" class="flex items-start gap-1.5 text-slate-300 mt-0.5">
-        <Navigation class="w-3 h-3 mt-0.5 text-sky-400 flex-shrink-0" />
-        <span class="truncate">{{ trip.notes }}</span>
-      </div>
+      <span v-if="trip.registration" class="font-mono text-caption px-1 rounded bg-surface-variant">
+        {{ trip.registration }}
+      </span>
     </div>
-  </div>
+
+    <div v-if="trip.notes" class="text-caption text-medium-emphasis text-truncate mt-1">
+      备注: {{ trip.notes }}
+    </div>
+  </v-card>
 </template>
