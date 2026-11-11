@@ -51,7 +51,7 @@ const style = computed(() => {
           <div class="font-mono font-weight-black text-subtitle-2 line-height-1">
             {{ trip.code }}
           </div>
-          <div class="text-caption text-medium-emphasis">
+          <div class="text-caption text-medium-emphasis mt-0.5 leading-tight">
             {{
               trip.type === "FLIGHT"
                 ? trip.airlineName || "民航飞行"

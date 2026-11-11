@@ -104,6 +104,31 @@
 
 ---
 
+## Context7 代码审计与依赖演进规范（Context7 Codebase Audit & Development Rule）
+
+所有在此代码库工作的智能体在进行架构重构、依赖升级、API 签名验证、跨语言绑定或生成新功能代码前，**必须**使用 Context7 MCP 工具获取最新官方权威文档，严禁仅凭训练数据推测第三方库接口。
+
+### 1. 依赖清单与版本自动审计（Dependency Manifest Inspection）
+在审查或修改代码前，必须自动检查项目依赖清单以确认精准的目标库与版本定义：
+- **前端与构建层**（`package.json`）：重点审查 `vue` (^3.5)、`vuetify` (^4.3)、`vite-plugin-vuetify` (^2.1)、`maplibre-gl` (^6.17)、`d3-geo` (^3.1)、`vite` (^6.0)、`vitest` (^5.0)、`tailwindcss` (^3.4) 及 `pinyin-pro` (^3.29)；
+- **WASM 计算内核**（`crates/geo-core/Cargo.toml`）：重点审查 `wasm-bindgen` (0.2)、`serde` (1)、`serde_json` (1) 及 `serde-wasm-bindgen` (0.6)；
+- **数据管线与离线路由**（`scripts/preprocess.py`, `scripts/rail_router.py`）：坚持纯 Python 3 标准库实现，严禁擅自引入外部 pip 依赖破坏构建离线性与确定性。
+
+### 2. Context7 显式查询与版本对账工作流（Context7 Resolution & Query Workflow）
+任何涉及外部库调用的设计或修改必须执行以下规范流程：
+1. **解析库唯一标识符**：调用 `resolve-library-id`，传入规范库名与单点概念（如 `libraryName: "vuetify"`, `query: "auto import tree shaking"` 或 `libraryName: "maplibre-gl"`, `query: "map initialization MapOptions"`）；
+2. **锁定官方权威版本**：优先选择官方高信誉（High Reputation）、高 Benchmark 匹配项，并在存在版本差异时使用显式版本 ID（如 `/vuetifyjs/vuetify/v4.2.4`、`/maplibre/maplibre-gl-js/v6.16.0`、`/wasm-bindgen/wasm-bindgen`）；
+3. **精准单点查询**：通过 `query-docs` 按单一技术概念获取当前版本的 API 签名、配置范式及破坏性变更（Breaking Changes），切忌将多个不相关概念合并查询稀释召回质量。
+
+### 3. 本地代码与官方基准比对重点（Codebase vs Documentation Checklist）
+通过 Context7 比对文档时，重点排查并解决以下工程隐患：
+- **跨语言绑定与内存边界**：审查 Rust 与 TypeScript 交互边界，排查 `JsValue` 频繁序列化引起的 GC 压力，计算密集型接口（如大圆插值 `great_circle_points`、省份穿透 `crossed`）严格采用扁平数组切片 `&[f64]`，确保内存效率；
+- **按需引入与打包体积控制**：审查 UI 库导入模式，杜绝全量导入（如通配引入 `vuetify/components`），利用 `vite-plugin-vuetify` 提供的自动化 Treeshaking 特性控制生产打包体积；
+- **地图渲染生命周期与投影对齐**：核对 MapLibre GL v6 的 WebGL 渲染管线、Style 规范与 Canvas 2D / Albers China 平面投影（`d3-geo`）的协同机制，确保 `[lng, lat]` 坐标系严格统一；
+- **废弃 API 与破坏性变更排查**：在新版 Vite 6、Vitest 5 或 Vue 3.5 环境下，及时清理已弃用的钩子、配置属性及过时的测试断言语法。
+
+---
+
 ## 代码提交前检查认证规范（Pre-Commit Verification Gates）
 
 所有智能体与开发者在完成任务、执行 `git commit` 之前，**必须**完整运行并通过以下质量认证门禁。任何一项未通过均严禁提交代码！

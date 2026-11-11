@@ -90,56 +90,56 @@ const unitLabel = computed(() => (kmUnit.value === "KM" ? "km" : "mi"));
 
           <!-- 时间资产与点亮版图 -->
           <div class="d-flex ga-2 mb-3">
-            <v-card variant="outlined" rounded="lg" class="pa-2.5 flex-1-1">
+            <v-card variant="outlined" rounded="lg" class="pa-2.5 flex-1-1 min-w-0">
               <div class="text-caption text-medium-emphasis mb-1 d-flex align-center ga-1">
                 <v-icon icon="mdi-clock-outline" size="14" color="amber-darken-2" />
-                <span>在途时间资产</span>
+                <span class="truncate">在途时间资产</span>
               </div>
               <div>
                 <span class="text-subtitle-1 font-weight-black font-mono">{{ stats.durationDays }}</span>
                 <span class="text-caption text-medium-emphasis ml-1">天</span>
-                <span class="text-caption text-medium-emphasis d-block">共 {{ stats.totalDurationHours }} 小时</span>
+                <span class="text-caption text-medium-emphasis d-block mt-0.5">共 {{ stats.totalDurationHours }} 小时</span>
               </div>
             </v-card>
 
-            <v-card variant="outlined" rounded="lg" class="pa-2.5 flex-1-1">
+            <v-card variant="outlined" rounded="lg" class="pa-2.5 flex-1-1 min-w-0">
               <div class="text-caption text-medium-emphasis mb-1 d-flex align-center ga-1">
                 <v-icon icon="mdi-map-marker-outline" size="14" color="emerald" />
-                <span>地理点亮版图</span>
+                <span class="truncate">地理点亮版图</span>
               </div>
               <div>
                 <span class="text-subtitle-1 font-weight-black font-mono">{{ stats.visitedCitiesCount }}</span>
                 <span class="text-caption text-medium-emphasis ml-0.5">城</span>
                 <span class="text-subtitle-1 font-weight-black font-mono text-primary ml-1.5">{{ stats.visitedCountriesCount }}</span>
                 <span class="text-caption text-medium-emphasis ml-0.5">国</span>
-                <span class="text-caption text-medium-emphasis d-block">已到访联通城市群</span>
+                <span class="text-caption text-medium-emphasis d-block mt-0.5">已到访联通城市群</span>
               </div>
             </v-card>
           </div>
 
           <!-- 交通比例 (Flight vs HSR) -->
           <div class="d-flex ga-2 mb-2">
-            <v-card variant="tonal" color="info" rounded="lg" class="pa-2.5 flex-1-1">
+            <v-card variant="tonal" color="info" rounded="lg" class="pa-2.5 flex-1-1 min-w-0">
               <div class="d-flex justify-space-between align-center mb-1">
-                <span class="text-caption font-weight-bold d-flex align-center ga-1">
+                <span class="text-caption font-weight-bold d-flex align-center ga-1 truncate">
                   <v-icon icon="mdi-airplane" size="14" /> 航班记录
                 </span>
-                <span class="text-caption font-weight-black">{{ stats.kmFlightPct }}%</span>
+                <span class="text-caption font-weight-black ml-1">{{ stats.kmFlightPct }}%</span>
               </div>
-              <div class="text-body-2 font-weight-black font-mono">
+              <div class="text-body-2 font-weight-black font-mono truncate">
                 {{ displayDist(stats.flightKm) }} {{ unitLabel }}
               </div>
               <div class="text-caption text-medium-emphasis">{{ stats.flightCount }} 架次</div>
             </v-card>
 
-            <v-card variant="tonal" color="warning" rounded="lg" class="pa-2.5 flex-1-1">
+            <v-card variant="tonal" color="warning" rounded="lg" class="pa-2.5 flex-1-1 min-w-0">
               <div class="d-flex justify-space-between align-center mb-1">
-                <span class="text-caption font-weight-bold d-flex align-center ga-1">
+                <span class="text-caption font-weight-bold d-flex align-center ga-1 truncate">
                   <v-icon icon="mdi-train" size="14" /> 铁路记录
                 </span>
-                <span class="text-caption font-weight-black">{{ stats.kmHsrPct }}%</span>
+                <span class="text-caption font-weight-black ml-1">{{ stats.kmHsrPct }}%</span>
               </div>
-              <div class="text-body-2 font-weight-black font-mono">
+              <div class="text-body-2 font-weight-black font-mono truncate">
                 {{ displayDist(stats.hsrKm) }} {{ unitLabel }}
               </div>
               <div class="text-caption text-medium-emphasis">{{ stats.hsrCount }} 车次</div>
@@ -207,43 +207,45 @@ const unitLabel = computed(() => (kmUnit.value === "KM" ? "km" : "mi"));
             <v-card variant="outlined" rounded="lg" class="pa-2">
               <div class="text-caption font-weight-bold mb-1.5">动车组谱系打卡</div>
               <div class="d-flex ga-1 text-center">
-                <v-card variant="tonal" color="success" rounded="md" class="pa-1 flex-1-1">
-                  <div class="text-caption font-weight-bold">复兴号</div>
-                  <div class="text-caption font-mono">{{ stats.fuxingCount }} 次</div>
+                <v-card variant="tonal" color="success" rounded="md" class="pa-1 flex-1-1 min-w-0">
+                  <div class="text-caption font-weight-bold truncate">复兴号</div>
+                  <div class="text-caption font-mono truncate">{{ stats.fuxingCount }} 次</div>
                 </v-card>
-                <v-card variant="tonal" color="info" rounded="md" class="pa-1 flex-1-1">
-                  <div class="text-caption font-weight-bold">和谐号</div>
-                  <div class="text-caption font-mono">{{ stats.hexieCount }} 次</div>
+                <v-card variant="tonal" color="info" rounded="md" class="pa-1 flex-1-1 min-w-0">
+                  <div class="text-caption font-weight-bold truncate">和谐号</div>
+                  <div class="text-caption font-mono truncate">{{ stats.hexieCount }} 次</div>
                 </v-card>
-                <v-card variant="tonal" color="warning" rounded="md" class="pa-1 flex-1-1">
-                  <div class="text-caption font-weight-bold">常态普速</div>
-                  <div class="text-caption font-mono">{{ stats.classicCount }} 次</div>
+                <v-card variant="tonal" color="warning" rounded="md" class="pa-1 flex-1-1 min-w-0">
+                  <div class="text-caption font-weight-bold truncate">常态普速</div>
+                  <div class="text-caption font-mono truncate">{{ stats.classicCount }} 次</div>
                 </v-card>
               </div>
             </v-card>
 
             <!-- 时段与通勤 -->
             <div class="d-flex ga-1.5">
-              <v-card variant="outlined" rounded="lg" class="pa-1.5 flex-1-1 d-flex justify-space-between align-center">
-                <div>
-                  <div class="text-caption font-weight-bold d-flex align-center ga-1">
-                    <v-icon icon="mdi-white-balance-sunny" size="12" color="amber" />日间/夜航
+              <v-card variant="outlined" rounded="lg" class="pa-1.5 flex-1-1 min-w-0 d-flex justify-space-between align-center">
+                <div class="min-w-0 mr-1">
+                  <div class="text-caption font-weight-bold d-flex align-center ga-1 truncate">
+                    <v-icon icon="mdi-white-balance-sunny" size="12" color="amber" />
+                    <span class="truncate">日间/夜航</span>
                   </div>
-                  <div class="text-caption text-medium-emphasis">夜航: {{ stats.redEyeCount }} 次</div>
+                  <div class="text-caption text-medium-emphasis truncate">夜航: {{ stats.redEyeCount }} 次</div>
                 </div>
-                <div class="text-caption font-weight-black font-mono">
+                <div class="text-caption font-weight-black font-mono shrink-0">
                   {{ stats.daytimeCount }}:{{ stats.redEyeCount }}
                 </div>
               </v-card>
 
-              <v-card variant="outlined" rounded="lg" class="pa-1.5 flex-1-1 d-flex justify-space-between align-center">
-                <div>
-                  <div class="text-caption font-weight-bold d-flex align-center ga-1">
-                    <v-icon icon="mdi-briefcase-outline" size="12" color="primary" />工作日/周末
+              <v-card variant="outlined" rounded="lg" class="pa-1.5 flex-1-1 min-w-0 d-flex justify-space-between align-center">
+                <div class="min-w-0 mr-1">
+                  <div class="text-caption font-weight-bold d-flex align-center ga-1 truncate">
+                    <v-icon icon="mdi-briefcase-outline" size="12" color="primary" />
+                    <span class="truncate">工作日/周末</span>
                   </div>
-                  <div class="text-caption text-medium-emphasis">通勤: {{ stats.weekdayCount }} 次</div>
+                  <div class="text-caption text-medium-emphasis truncate">通勤: {{ stats.weekdayCount }} 次</div>
                 </div>
-                <div class="text-caption font-weight-black font-mono">
+                <div class="text-caption font-weight-black font-mono shrink-0">
                   {{ stats.weekdayCount }}:{{ stats.weekendCount }}
                 </div>
               </v-card>

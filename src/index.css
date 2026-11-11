@@ -52,3 +52,45 @@
     @apply bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-100;
   }
 }
+
+@layer utilities {
+  .text-caption {
+    font-size: 0.75rem !important;
+    line-height: 1rem !important;
+    letter-spacing: 0.0333333333em;
+  }
+  .text-subtitle-2 {
+    font-size: 0.875rem !important;
+    line-height: 1.25rem !important;
+    font-weight: 600;
+    letter-spacing: 0.0071428571em;
+  }
+  .text-subtitle-1 {
+    font-size: 1rem !important;
+    line-height: 1.5rem !important;
+    font-weight: 600;
+    letter-spacing: 0.009375em;
+  }
+  .text-body-2 {
+    font-size: 0.875rem !important;
+    line-height: 1.25rem !important;
+  }
+  .text-h5 {
+    font-size: 1.25rem !important;
+    line-height: 1.5rem !important;
+    font-weight: 800;
+  }
+  .text-h6 {
+    font-size: 1rem !important;
+    line-height: 1.35rem !important;
+    font-weight: 700;
+  }
+  .line-height-1,
+  .lh-1 {
+    line-height: 1 !important;
+  }
+  .line-height-tight,
+  .lh-tight {
+    line-height: 1.25 !important;
+  }
+}

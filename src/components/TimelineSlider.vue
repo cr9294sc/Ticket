@@ -26,6 +26,16 @@ const playbackSpeed = ref<1 | 2 | 5>(1);
 let timerId: any = null;
 
 const speeds: (1 | 2 | 5)[] = [1, 2, 5];
+
+const isTickVisible = (idx: number) => {
+  const total = yearOptions.value.length;
+  if (total <= 8) return true;
+  if (idx === 0 || idx === 1 || idx === total - 1) return true;
+  if (idx === sliderIndex.value) return true;
+  const step = total > 14 ? 3 : 2;
+  return idx % step === 0;
+};
+
 const toggleSpeed = () => {
   const nextIdx = (speeds.indexOf(playbackSpeed.value) + 1) % speeds.length;
   playbackSpeed.value = speeds[nextIdx];
@@ -147,15 +157,16 @@ onUnmounted(() => {
         </v-slider>
 
         <!-- 年份快速打点 -->
-        <div class="d-flex justify-space-between align-center px-1 text-caption text-medium-emphasis mt-1">
+        <div class="d-flex justify-space-between align-center px-1 text-[11px] font-mono text-medium-emphasis mt-1.5 select-none">
           <span
             v-for="(item, idx) in yearOptions"
             :key="item"
-            class="cursor-pointer"
-            :class="{ 'text-primary font-weight-bold': sliderIndex === idx }"
+            class="cursor-pointer transition-colors text-center px-0.5 leading-none"
+            :class="{ 'text-primary font-weight-bold scale-110': sliderIndex === idx }"
             @click="sliderIndex = idx"
+            :title="item === 'ALL' ? '全部年份' : `${item} 年`"
           >
-            {{ item === "ALL" ? "全部" : item }}
+            {{ isTickVisible(idx) ? (item === "ALL" ? "全部" : item) : "·" }}
           </span>
         </div>
       </div>

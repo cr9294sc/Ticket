@@ -12,17 +12,23 @@ import {
   buildHsrGeoJson,
   buildHubsGeoJson,
 } from "../core/geo/maplibreGeo";
+import { RenderEngine } from "../core/canvas/RenderEngine";
 import TripTooltip from "./TripTooltip.vue";
 import type { TripEntity } from "../types/travel";
 
 const mapContainer = ref<HTMLDivElement | null>(null);
+const canvasRef = ref<HTMLCanvasElement | null>(null);
+const fallback2D = ref(false);
+
 const tripStore = useTripStore();
 const themeStore = useThemeStore();
 const ui = useUiStore();
 
 let map: maplibregl.Map | null = null;
+let engine: RenderEngine | null = null;
 let provinceIndex: ProvinceIndex | null = null;
 let rawChinaProvinces: any = null;
+let rawRailNetwork: any = null;
 const visitedProvinces = ref<Set<string>>(new Set());
 
 // 区域钻取数据
@@ -44,56 +50,93 @@ const ctxMenu = ref<{
 // 鼠标位置与悬停状态
 const mousePos = ref<{ x: number; y: number }>({ x: 0, y: 0 });
 
-// Carto 瓦片样式定义
-const getMapStyle = (isDark: boolean): maplibregl.StyleSpecification => {
-  const tileUrl = isDark
-    ? "https://{s}.basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}@2x.png"
-    : "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png";
+// 2D Canvas 拖拽状态
+let isDragging = false;
+let startX = 0;
+let startY = 0;
 
+/**
+ * 纯本地矢量底图样式定义 (100% 离线免 API)
+ * 完全移除对外部 CARTO / Esri ArcGIS 瓦片以及 demotiles 字体的网络依赖
+ */
+const getMapStyle = (isDark: boolean): maplibregl.StyleSpecification => {
   return {
     version: 8,
-    glyphs: "https://demotiles.maplibre.org/font/{fontstack}/{range}.pbf",
     sources: {
-      "carto-tiles": {
-        type: "raster",
-        tiles: [
-          tileUrl.replace("{s}", "a"),
-          tileUrl.replace("{s}", "b"),
-          tileUrl.replace("{s}", "c"),
-          tileUrl.replace("{s}", "d"),
-        ],
-        tileSize: 256,
-        attribution:
-          '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/">CARTO</a>',
+      "world-countries": {
+        type: "geojson",
+        data: "./data/countries.json",
       },
     },
     layers: [
       {
-        id: "carto-tiles-layer",
-        type: "raster",
-        source: "carto-tiles",
-        minzoom: 0,
-        maxzoom: 20,
+        id: "background",
+        type: "background",
+        paint: {
+          "background-color": isDark ? "#0b1120" : "#e2e8f0",
+        },
+      },
+      {
+        id: "world-countries-fill",
+        type: "fill",
+        source: "world-countries",
+        paint: {
+          "fill-color": isDark ? "#1e293b" : "#ffffff",
+          "fill-opacity": isDark ? 0.95 : 0.9,
+        },
+      },
+      {
+        id: "world-countries-line",
+        type: "line",
+        source: "world-countries",
+        paint: {
+          "line-color": isDark ? "#334155" : "#cbd5e1",
+          "line-width": 0.8,
+        },
       },
     ],
   };
 };
 
 /**
- * 初始化并在地图样式加载后绑定所有数据源和图层
+ * 初始化并在地图样式加载后绑定所有本地数据源和图层
  */
 const setupMapLayers = () => {
   if (!map) return;
   const isDark = themeStore.isDark.value;
 
-  // 1. 中国省界与十段线图层
+  // 1. 中国省界与十段线图层 (严格遵循中华人民共和国测绘地理信息规范)
   if (rawChinaProvinces && !map.getSource("china-provinces")) {
     map.addSource("china-provinces", {
       type: "geojson",
       data: rawChinaProvinces,
     });
 
-    // 1.1 到访省份面高亮
+    // 1.0 中国国土底板填充 (保持统一底板色调)
+    map.addLayer({
+      id: "china-provinces-base-fill",
+      type: "fill",
+      source: "china-provinces",
+      paint: {
+        "fill-color": isDark ? "#1e293b" : "#ffffff",
+        "fill-opacity": 1.0,
+      },
+    });
+
+    // 1.1 中国省界虚线
+    map.addLayer({
+      id: "china-provinces-boundary-line",
+      type: "line",
+      source: "china-provinces",
+      filter: ["has", "name"],
+      paint: {
+        "line-color": isDark ? "#475569" : "#94a3b8",
+        "line-width": 0.8,
+        "line-dasharray": [3, 2],
+      },
+    });
+
+    // 1.2 到访省份面高亮
     map.addLayer({
       id: "visited-provinces-fill",
       type: "fill",
@@ -109,7 +152,7 @@ const setupMapLayers = () => {
       },
     });
 
-    // 1.2 到访省份描边
+    // 1.3 到访省份描边
     map.addLayer({
       id: "visited-provinces-line",
       type: "line",
@@ -126,7 +169,7 @@ const setupMapLayers = () => {
       },
     });
 
-    // 1.3 十段线（南海诸岛断续线）
+    // 1.4 十段线（南海诸岛断续线）
     map.addLayer({
       id: "ten-dash-line",
       type: "line",
@@ -135,7 +178,36 @@ const setupMapLayers = () => {
       paint: {
         "line-color": isDark ? "#94A3B8" : "#64748B",
         "line-width": 1.5,
-        "line-dasharray": [3, 2],
+        "line-dasharray": [4, 2],
+      },
+    });
+  }
+
+  // 1.5 全国高铁基础拓扑路网底网
+  if (rawRailNetwork && !map.getSource("rail-network")) {
+    map.addSource("rail-network", {
+      type: "geojson",
+      data: rawRailNetwork,
+    });
+    map.addLayer({
+      id: "rail-network-lines",
+      type: "line",
+      source: "rail-network",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": isDark ? "#475569" : "#cbd5e1",
+        "line-width": [
+          "interpolate",
+          ["linear"],
+          ["zoom"],
+          3,
+          0.6,
+          8,
+          1.2,
+          14,
+          2.0,
+        ],
+        "line-opacity": isDark ? 0.35 : 0.45,
       },
     });
   }
@@ -301,9 +373,17 @@ const setupMapLayers = () => {
 };
 
 /**
- * 刷新轨迹与枢纽 GeoJSON 数据
+ * 刷新轨迹与枢纽数据
  */
 const updateSourceData = () => {
+  if (fallback2D.value && engine) {
+    engine.setTripsAndLocations(
+      tripStore.filteredTrips.value,
+      tripStore.locations.value,
+    );
+    return;
+  }
+
   if (!map) return;
 
   const hsrSource = map.getSource("hsr-routes") as maplibregl.GeoJSONSource | undefined;
@@ -383,11 +463,15 @@ const updateFootprint = () => {
   }
 
   visitedProvinces.value = visited;
-  syncVisitedProvincesLayer();
+  if (fallback2D.value && engine) {
+    engine.setVisitedProvinces(visited, false);
+  } else {
+    syncVisitedProvincesLayer();
+  }
 };
 
 /**
- * 绑定 MapLibre 拾取交互（GPU 特性拾取，零 CPU 负担）
+ * 绑定 MapLibre 拾取交互
  */
 const bindInteractiveEvents = () => {
   if (!map) return;
@@ -443,6 +527,10 @@ const bindInteractiveEvents = () => {
  * 飞向单条行程
  */
 const focusTrip = (trip: TripEntity) => {
+  if (fallback2D.value && engine) {
+    engine.focusTrip(trip.id, true);
+    return;
+  }
   if (!map) return;
   const p0 = trip.originCoords;
   const p1 = trip.destCoords;
@@ -467,6 +555,10 @@ const focusTrip = (trip: TripEntity) => {
 // 视口控制
 const handleResetView = () => {
   showRegionPicker.value = false;
+  if (fallback2D.value && engine) {
+    engine.resetView();
+    return;
+  }
   if (!map) return;
   map.flyTo({
     center: [105.0, 35.8],
@@ -478,31 +570,114 @@ const handleResetView = () => {
 };
 
 const handleZoomIn = () => {
+  if (fallback2D.value && engine && canvasRef.value) {
+    const rect = canvasRef.value.getBoundingClientRect();
+    engine.transform.zoomAt(rect.width / 2, rect.height / 2, 1.25);
+    engine.requestRender();
+    return;
+  }
   map?.zoomIn();
 };
 
 const handleZoomOut = () => {
+  if (fallback2D.value && engine && canvasRef.value) {
+    const rect = canvasRef.value.getBoundingClientRect();
+    engine.transform.zoomAt(rect.width / 2, rect.height / 2, 0.8);
+    engine.requestRender();
+    return;
+  }
   map?.zoomOut();
 };
 
 const handleDrillDown = (bounds: [[number, number], [number, number]]) => {
   showRegionPicker.value = false;
+  if (fallback2D.value && engine) {
+    engine.flyToGeoBounds(bounds);
+    return;
+  }
   map?.fitBounds(bounds, {
     padding: 80,
     duration: 1000,
   });
 };
 
+// 2D Canvas 指针交互事件 (降级模式)
+const handlePointerDown = (e: PointerEvent) => {
+  if (!fallback2D.value) return;
+  if (e.button !== 0) return;
+  isDragging = true;
+  startX = e.clientX;
+  startY = e.clientY;
+  try {
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+  } catch {}
+};
+
+const handlePointerMove = (e: PointerEvent) => {
+  mousePos.value = { x: e.clientX, y: e.clientY };
+  if (!fallback2D.value || !engine) return;
+  if (isDragging) {
+    const dx = e.clientX - startX;
+    const dy = e.clientY - startY;
+    engine.transform.pan(dx, dy);
+    startX = e.clientX;
+    startY = e.clientY;
+    engine.requestRender();
+    return;
+  }
+  const hit = engine.hitTest(e.clientX, e.clientY);
+  if (hit?.id !== tripStore.hoveredTrip.value?.id) {
+    tripStore.hoveredTrip.value = hit;
+  }
+};
+
+const handlePointerUp = (e: PointerEvent) => {
+  if (!fallback2D.value) return;
+  isDragging = false;
+  try {
+    (e.target as HTMLElement).releasePointerCapture(e.pointerId);
+  } catch {}
+};
+
+const handleWheel = (e: WheelEvent) => {
+  if (!fallback2D.value || !engine || !canvasRef.value) return;
+  e.preventDefault();
+  const rect = canvasRef.value.getBoundingClientRect();
+  const zoomFactor = e.deltaY < 0 ? 1.15 : 0.87;
+  engine.transform.zoomAt(e.clientX - rect.left, e.clientY - rect.top, zoomFactor);
+  const hit = engine.hitTest(e.clientX, e.clientY);
+  if (hit?.id !== tripStore.hoveredTrip.value?.id) {
+    tripStore.hoveredTrip.value = hit;
+  }
+  engine.requestRender();
+};
+
 // 右键选点菜单
 const handleContextMenu = (e: MouseEvent) => {
   e.preventDefault();
-  if (!map) return;
+  const clientX = e.clientX;
+  const clientY = e.clientY;
 
+  if (fallback2D.value && engine) {
+    const place = engine.pickPlace(clientX, clientY);
+    if (place) {
+      ctxMenu.value = {
+        x: clientX,
+        y: clientY,
+        kind: place.kind,
+        id: place.id,
+        label: place.label,
+      };
+    } else {
+      ctxMenu.value = null;
+    }
+    return;
+  }
+
+  if (!map) return;
   const rect = mapContainer.value?.getBoundingClientRect();
   if (!rect) return;
 
-  const clientX = e.clientX;
-  const clientY = e.clientY;
   const point = map.project(map.unproject([clientX - rect.left, clientY - rect.top]));
 
   // 查询点击位置的枢纽站点
@@ -559,19 +734,22 @@ watch(
 watch(
   () => themeStore.isDark.value,
   (isDark) => {
-    if (!map) return;
-    map.setStyle(getMapStyle(isDark));
-    map.once("style.load", () => {
-      setupMapLayers();
-      syncVisitedProvincesLayer();
-    });
+    if (fallback2D.value && engine) {
+      engine.setTheme(themeStore.currentTheme.value);
+    } else if (map) {
+      map.setStyle(getMapStyle(isDark));
+      map.once("style.load", () => {
+        setupMapLayers();
+        syncVisitedProvincesLayer();
+      });
+    }
   },
 );
 
 watch(
   () => ui.focusTripId.value,
   (id) => {
-    if (!id || !map) return;
+    if (!id) return;
     const trip = tripStore.allTrips.value.find((t) => t.id === id);
     if (trip) {
       focusTrip(trip);
@@ -583,36 +761,37 @@ watch(
 watch(
   () => ui.drillDownBounds.value,
   (bounds) => {
-    if (!bounds || !map) return;
+    if (!bounds) return;
     handleDrillDown(bounds);
     ui.drillDownBounds.value = null;
   },
 );
 
 onMounted(async () => {
-  if (!mapContainer.value) return;
-
-  // 1. 初始化 MapLibre GL 地图实例
-  map = new maplibregl.Map({
-    container: mapContainer.value,
-    style: getMapStyle(themeStore.isDark.value),
-    center: [105.0, 35.8],
-    zoom: 3.8,
-    minZoom: 2,
-    maxZoom: 18,
-    attributionControl: false,
-  });
-
-  // 2. 加载基础底图省份与 WASM 内核
+  // 1. 首屏优先并行加载行程业务数据与 WASM 计算内核 (解耦执行，杜绝图形驱动初始化故障阻塞业务数据流)
   try {
-    const [, provincesData] = await Promise.all([
+    await Promise.all([
+      tripStore.fetchData(),
       initGeoCore(),
+    ]);
+  } catch (err) {
+    console.error("加载旅行数据或地理内核失败", err);
+  }
+
+  // 2. 加载基础底图省份与全国路网资源
+  let countriesData: any = null;
+  try {
+    const [provincesData, railData, countries] = await Promise.all([
       fetch("./data/china_provinces.json").then((r) => r.json()),
+      fetch("./data/rail_network.json").then((r) => r.json()).catch(() => null),
+      fetch("./data/countries.json").then((r) => r.json()).catch(() => null),
     ]);
     rawChinaProvinces = provincesData;
+    rawRailNetwork = railData;
+    countriesData = countries;
     provinceIndex = buildProvinceIndex(provincesData);
   } catch (err) {
-    console.error("加载地图边界与内核失败", err);
+    console.error("加载底图边界失败", err);
   }
 
   // 3. 异步获取大区钻取数据
@@ -623,14 +802,88 @@ onMounted(async () => {
     })
     .catch(() => {});
 
-  // 4. 地图初始化与图层绑定
-  map.on("load", () => {
-    setupMapLayers();
-    updateFootprint();
-  });
+  // 4. WebGL2 支持情况检测
+  const hasWebGL2 = (() => {
+    try {
+      const c = document.createElement("canvas");
+      return !!(
+        window.WebGL2RenderingContext &&
+        (c.getContext("webgl2") || c.getContext("experimental-webgl2"))
+      );
+    } catch {
+      return false;
+    }
+  })();
 
-  // 加载行程基础数据与地名目录
-  await tripStore.fetchData();
+  if (!hasWebGL2) {
+    console.warn("当前环境未开启或不支持 WebGL2，启用 Canvas 2D 内核免 API 渲染底图");
+    fallback2D.value = true;
+    setTimeout(() => {
+      if (!canvasRef.value) return;
+      engine = new RenderEngine(canvasRef.value, themeStore.currentTheme.value);
+      engine.enableWasm();
+      engine.setBaseMapData({
+        countries: countriesData,
+        chinaProvinces: rawChinaProvinces,
+        railNetwork: rawRailNetwork,
+      });
+      engine.setCatalogPlaces(getAirports(), getStations());
+      engine.setTripsAndLocations(
+        tripStore.filteredTrips.value,
+        tripStore.locations.value,
+      );
+      updateFootprint();
+
+      // 异步增补海外一级行政区
+      fetch("./data/admin1.json")
+        .then((r) => r.json())
+        .then((admin1) => {
+          if (engine && admin1) engine.setBaseMapData({ admin1 });
+        })
+        .catch(() => {});
+    }, 50);
+  } else {
+    // 5. 初始化 MapLibre GL 实例 (纯本地 GeoJSON 矢量底图，零外部 API)
+    if (mapContainer.value) {
+      try {
+        map = new maplibregl.Map({
+          container: mapContainer.value,
+          style: getMapStyle(themeStore.isDark.value),
+          center: [105.0, 35.8],
+          zoom: 3.8,
+          minZoom: 2,
+          maxZoom: 18,
+          attributionControl: false,
+        });
+
+        map.on("load", () => {
+          setupMapLayers();
+          updateSourceData();
+          updateFootprint();
+        });
+      } catch (err) {
+        console.warn("MapLibre 初始化失败，降级至 Canvas 2D", err);
+        fallback2D.value = true;
+        setTimeout(() => {
+          if (!canvasRef.value) return;
+          engine = new RenderEngine(canvasRef.value, themeStore.currentTheme.value);
+          engine.enableWasm();
+          engine.setBaseMapData({
+            countries: countriesData,
+            chinaProvinces: rawChinaProvinces,
+            railNetwork: rawRailNetwork,
+          });
+          engine.setCatalogPlaces(getAirports(), getStations());
+          engine.setTripsAndLocations(
+            tripStore.filteredTrips.value,
+            tripStore.locations.value,
+          );
+          updateFootprint();
+        }, 50);
+      }
+    }
+  }
+
   updateSourceData();
   updateFootprint();
 
@@ -642,6 +895,8 @@ onMounted(async () => {
 onUnmounted(() => {
   map?.remove();
   map = null;
+  engine?.destroy();
+  engine = null;
 });
 </script>
 
@@ -650,8 +905,20 @@ onUnmounted(() => {
     class="relative w-screen h-screen overflow-hidden select-none"
     @contextmenu="handleContextMenu"
   >
-    <!-- MapLibre GL 容器 -->
-    <div ref="mapContainer" class="w-full h-full" />
+    <!-- 2D Canvas 降级渲染容器 -->
+    <canvas
+      v-if="fallback2D"
+      ref="canvasRef"
+      class="w-full h-full block touch-none cursor-grab active:cursor-grabbing"
+      @pointerdown="handlePointerDown"
+      @pointermove="handlePointerMove"
+      @pointerup="handlePointerUp"
+      @pointercancel="handlePointerUp"
+      @wheel="handleWheel"
+    />
+
+    <!-- MapLibre GL 容器 (纯本地 GeoJSON 矢量底图) -->
+    <div v-else ref="mapContainer" class="w-full h-full" />
 
     <!-- 站点右键菜单 -->
     <v-card
