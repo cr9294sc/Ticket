@@ -158,11 +158,13 @@ export interface ComputedStats {
   totalKm: number;
   flightKm: number;
   hsrKm: number;
+  intercityKm: number;
   trainKm: number;
   railKm: number;
   totalCount: number;
   flightCount: number;
   hsrCount: number;
+  intercityCount: number;
   trainCount: number;
   railCount: number;
   airportCount: number;
@@ -172,18 +174,22 @@ export interface ComputedStats {
   flightSpend: number;
   railSpend: number;
   hsrSpend: number;
+  intercitySpend: number;
   trainSpend: number;
 }
 
 export function computeStats(trips: TripItem[]): ComputedStats {
   let flightKm = 0;
   let hsrKm = 0;
+  let intercityKm = 0;
   let trainKm = 0;
   let flightSpend = 0;
   let hsrSpend = 0;
+  let intercitySpend = 0;
   let trainSpend = 0;
   let flightCount = 0;
   let hsrCount = 0;
+  let intercityCount = 0;
   let trainCount = 0;
   const airports = new Set<string>();
   const stations = new Set<string>();
@@ -202,6 +208,12 @@ export function computeStats(trips: TripItem[]): ComputedStats {
       hsrCount += 1;
       stations.add(t.fromId);
       stations.add(t.toId);
+    } else if (t.type === "INTERCITY") {
+      intercityKm += t.distanceKm;
+      intercitySpend += fare;
+      intercityCount += 1;
+      stations.add(t.fromId);
+      stations.add(t.toId);
     } else {
       trainKm += t.distanceKm;
       trainSpend += fare;
@@ -211,21 +223,23 @@ export function computeStats(trips: TripItem[]): ComputedStats {
     }
   }
 
-  const railKm = hsrKm + trainKm;
+  const railKm = hsrKm + intercityKm + trainKm;
   const totalKm = flightKm + railKm;
-  const railSpend = hsrSpend + trainSpend;
+  const railSpend = hsrSpend + intercitySpend + trainSpend;
   const totalSpend = flightSpend + railSpend;
   return {
     totalKm: Math.round(totalKm * 10) / 10,
     flightKm: Math.round(flightKm * 10) / 10,
     hsrKm: Math.round(hsrKm * 10) / 10,
+    intercityKm: Math.round(intercityKm * 10) / 10,
     trainKm: Math.round(trainKm * 10) / 10,
     railKm: Math.round(railKm * 10) / 10,
     totalCount: trips.length,
     flightCount,
     hsrCount,
+    intercityCount,
     trainCount,
-    railCount: hsrCount + trainCount,
+    railCount: hsrCount + intercityCount + trainCount,
     airportCount: airports.size,
     stationCount: stations.size,
     earthLaps: Math.round((totalKm / EARTH_CIRCUMFERENCE_KM) * 100) / 100,
@@ -233,6 +247,7 @@ export function computeStats(trips: TripItem[]): ComputedStats {
     flightSpend: Math.round(flightSpend * 10) / 10,
     railSpend: Math.round(railSpend * 10) / 10,
     hsrSpend: Math.round(hsrSpend * 10) / 10,
+    intercitySpend: Math.round(intercitySpend * 10) / 10,
     trainSpend: Math.round(trainSpend * 10) / 10,
   };
 }

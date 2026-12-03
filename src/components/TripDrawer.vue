@@ -38,6 +38,12 @@ function typeBadge(type: TripItem["type"]): { label: string; cls: string } {
       cls: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
     };
   }
+  if (type === "INTERCITY") {
+    return {
+      label: "城际",
+      cls: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+    };
+  }
   return {
     label: "普速",
     cls: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",

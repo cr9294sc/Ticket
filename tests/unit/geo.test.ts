@@ -105,20 +105,38 @@ describe("geo utilities", () => {
         price: 332,
         notes: "",
       },
+      {
+        id: "4",
+        date: "2024-01-04",
+        year: 2024,
+        type: "INTERCITY",
+        code: "C7682",
+        fromId: "中山北",
+        fromName: "中山北",
+        fromCoord: [113.38, 22.55],
+        toId: "广州南",
+        toName: "广州南",
+        toCoord: [113.26, 22.99],
+        distanceKm: 52.5,
+        price: 40,
+        notes: "",
+      },
     ];
     const stats = computeStats(trips);
     expect(stats.flightCount).toBe(1);
     expect(stats.hsrCount).toBe(1);
+    expect(stats.intercityCount).toBe(1);
     expect(stats.trainCount).toBe(1);
-    expect(stats.railCount).toBe(2);
+    expect(stats.railCount).toBe(3);
     expect(stats.airportCount).toBe(2);
-    expect(stats.stationCount).toBe(4);
-    expect(stats.totalKm).toBe(3984.5);
+    expect(stats.stationCount).toBe(6);
+    expect(stats.totalKm).toBe(4037);
     expect(stats.flightSpend).toBe(810);
     expect(stats.hsrSpend).toBe(553.5);
+    expect(stats.intercitySpend).toBe(40);
     expect(stats.trainSpend).toBe(332);
-    expect(stats.railSpend).toBe(885.5);
-    expect(stats.totalSpend).toBe(1695.5);
+    expect(stats.railSpend).toBe(925.5);
+    expect(stats.totalSpend).toBe(1735.5);
     expect(formatDistance(12345.6)).toBe("12,346");
     expect(formatCurrency(0)).toBe("¥0");
     expect(formatCurrency(1830)).toBe("¥1,830");

@@ -42,6 +42,13 @@ function getRouteStyle(type: TripType, dark: boolean): L.PathOptions {
       opacity: 0.88,
     };
   }
+  if (type === "INTERCITY") {
+    return {
+      color: dark ? "#8bfaa7" : "#8bfade",
+      weight: 2.5,
+      opacity: 0.88,
+    };
+  }
   return {
     color: dark ? "#34d399" : "#059669",
     weight: 2.4,

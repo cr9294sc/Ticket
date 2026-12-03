@@ -708,9 +708,11 @@ def classify_trip_type(raw_type: str, code: str) -> str:
     t = raw_type.strip().lower()
     if t == "flight":
         return "FLIGHT"
-    if t in ("hsr", "train", "rail"):
+    if t in ("hsr", "intercity", "train", "rail"):
         c = code.strip().upper()
-        return "HSR" if c.startswith(("G", "C", "D", "S")) else "TRAIN"
+        if c.startswith("C"):
+            return "INTERCITY"
+        return "HSR" if c.startswith(("G", "D", "S")) else "TRAIN"
     raise ValueError(f"Unsupported trip type: {raw_type}")
 
 
@@ -861,7 +863,7 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
                     )
 
                 segments = []
-                is_hsr = trip_type == "HSR"
+                is_hsr = trip_type in ("HSR", "INTERCITY")
                 for i in range(len(resolved_stops) - 1):
                     s1 = resolved_stops[i]
                     s2 = resolved_stops[i + 1]
@@ -944,14 +946,16 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
 
     flight_km = sum(t["distanceKm"] for t in trips_out if t["type"] == "FLIGHT")
     hsr_km = sum(t["distanceKm"] for t in trips_out if t["type"] == "HSR")
+    intercity_km = sum(t["distanceKm"] for t in trips_out if t["type"] == "INTERCITY")
     train_km = sum(t["distanceKm"] for t in trips_out if t["type"] == "TRAIN")
-    total_km = flight_km + hsr_km + train_km
+    total_km = flight_km + hsr_km + intercity_km + train_km
     flight_price = round(sum(t.get("price", 0.0) for t in trips_out if t["type"] == "FLIGHT"), 1)
     rail_price = round(sum(t.get("price", 0.0) for t in trips_out if t["type"] != "FLIGHT"), 1)
     total_price = round(flight_price + rail_price, 1)
 
     flight_count = sum(1 for t in trips_out if t["type"] == "FLIGHT")
     hsr_count = sum(1 for t in trips_out if t["type"] == "HSR")
+    intercity_count = sum(1 for t in trips_out if t["type"] == "INTERCITY")
     train_count = sum(1 for t in trips_out if t["type"] == "TRAIN")
 
     airports_visited = sum(1 for v in locations_map.values() if v["kind"] == "airport")
@@ -964,10 +968,12 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
             "totalKm": round(total_km, 1),
             "flightKm": round(flight_km, 1),
             "hsrKm": round(hsr_km, 1),
+            "intercityKm": round(intercity_km, 1),
             "trainKm": round(train_km, 1),
             "totalCount": len(trips_out),
             "flightCount": flight_count,
             "hsrCount": hsr_count,
+            "intercityCount": intercity_count,
             "trainCount": train_count,
             "airportCount": airports_visited,
             "stationCount": stations_visited,
@@ -989,7 +995,7 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
     trips_kb = os.path.getsize(OUT_TRIPS_JSON) / 1024
     locs_kb = os.path.getsize(OUT_LOCATIONS_JSON) / 1024
     print(
-        f"[Build] Generated {len(trips_out)} trips ({flight_count} flights, {hsr_count} HSR, {train_count} train), "
+        f"[Build] Generated {len(trips_out)} trips ({flight_count} flights, {hsr_count} HSR, {intercity_count} intercity, {train_count} train), "
         f"{total_km:,.1f} km total ({bundle['metadata']['earthLaps']} earth laps). "
         f"Outputs: trips.json={trips_kb:.1f}KB, locations.json={locs_kb:.1f}KB",
         flush=True,

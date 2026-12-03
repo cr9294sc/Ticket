@@ -23,6 +23,13 @@ const typeMeta = computed(() => {
       dot: "bg-orange-500",
     };
   }
+  if (t === "INTERCITY") {
+    return {
+      label: "城际铁路",
+      badge: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
+      dot: "bg-violet-500",
+    };
+  }
   return {
     label: "普速列车",
     badge: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",

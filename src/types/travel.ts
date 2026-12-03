@@ -1,4 +1,4 @@
-export type TripType = "FLIGHT" | "HSR" | "TRAIN";
+export type TripType = "FLIGHT" | "HSR" | "INTERCITY" | "TRAIN";
 
 /** Strictly [lng, lat] in WGS-84 */
 export type LngLat = [number, number];
@@ -53,10 +53,12 @@ export interface TravelMetadata {
   totalKm: number;
   flightKm: number;
   hsrKm: number;
+  intercityKm?: number;
   trainKm: number;
   totalCount: number;
   flightCount: number;
   hsrCount: number;
+  intercityCount?: number;
   trainCount: number;
   airportCount: number;
   stationCount: number;
