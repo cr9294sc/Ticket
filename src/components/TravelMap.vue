@@ -115,9 +115,12 @@ function fitAllTrips(animate = true): void {
     map.setView([35.0, 105.0], 4, { animate });
     return;
   }
+  const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
   map.fitBounds(bounds, {
-    paddingTopLeft: [48, 76],
-    paddingBottomRight: [store.isDrawerOpen.value ? 360 : 48, 60],
+    paddingTopLeft: isMobile ? [24, 112] : [48, 76],
+    paddingBottomRight: isMobile
+      ? [24, 84]
+      : [store.isDrawerOpen.value ? 360 : 48, 60],
     maxZoom: 7,
     animate,
   });
@@ -330,9 +333,13 @@ function renderSelection(): void {
 
   const bounds = tripBounds(selected);
   if (bounds && bounds.isValid()) {
+    const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+    const mobileBottomPad = typeof window !== "undefined" ? Math.round(window.innerHeight * 0.48) : 260;
     map.fitBounds(bounds, {
-      paddingTopLeft: [60, 84],
-      paddingBottomRight: [store.isDrawerOpen.value ? 380 : 60, 180],
+      paddingTopLeft: isMobile ? [28, 112] : [60, 84],
+      paddingBottomRight: isMobile
+        ? [28, mobileBottomPad]
+        : [store.isDrawerOpen.value ? 380 : 60, 180],
       maxZoom: 11,
       animate: true,
       duration: 0.45,
@@ -357,7 +364,9 @@ onMounted(() => {
     zoom: 4,
   });
 
-  canvasRenderer = L.canvas({ padding: 0.5, tolerance: 8 });
+  const isCoarsePointer =
+    typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+  canvasRenderer = L.canvas({ padding: 0.5, tolerance: isCoarsePointer ? 14 : 8 });
   routesGroup = L.layerGroup().addTo(map);
   hubsGroup = L.layerGroup().addTo(map);
   selectionGroup = L.layerGroup().addTo(map);
@@ -410,8 +419,11 @@ watch(store.focusedStopCoord, (coord) => {
 
     <!-- Bottom-right compact zoom & reset controls -->
     <div
-      class="fixed bottom-6 z-[450] flex flex-col gap-1.5 rounded-xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-lg p-1.5 transition-all duration-200"
-      :class="store.isDrawerOpen.value ? 'right-4 sm:right-[21.75rem]' : 'right-4'"
+      class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] md:bottom-6 z-[450] flex flex-col gap-1.5 rounded-xl bg-white/88 dark:bg-slate-900/88 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-lg p-1.5 transition-all duration-200"
+      :class="[
+        store.isDrawerOpen.value ? 'right-3 md:right-[21.75rem]' : 'right-3 md:right-4',
+        store.isDrawerOpen.value || store.selectedTrip.value ? 'hidden md:flex' : 'flex',
+      ]"
     >
       <button
         type="button"

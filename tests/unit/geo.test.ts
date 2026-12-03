@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   computeStats,
+  formatCurrency,
   formatDistance,
   greatCircleArc,
   haversineKm,
@@ -69,6 +70,7 @@ describe("geo utilities", () => {
         toName: "上海虹桥",
         toCoord: [121.33, 31.2],
         distanceKm: 1074.5,
+        price: 810,
         notes: "",
       },
       {
@@ -84,6 +86,7 @@ describe("geo utilities", () => {
         toName: "北京南",
         toCoord: [116.38, 39.86],
         distanceKm: 1323,
+        price: 553.5,
         notes: "",
       },
       {
@@ -99,6 +102,7 @@ describe("geo utilities", () => {
         toName: "长沙",
         toCoord: [113.01, 28.19],
         distanceKm: 1587,
+        price: 332,
         notes: "",
       },
     ];
@@ -110,6 +114,14 @@ describe("geo utilities", () => {
     expect(stats.airportCount).toBe(2);
     expect(stats.stationCount).toBe(4);
     expect(stats.totalKm).toBe(3984.5);
+    expect(stats.flightSpend).toBe(810);
+    expect(stats.hsrSpend).toBe(553.5);
+    expect(stats.trainSpend).toBe(332);
+    expect(stats.railSpend).toBe(885.5);
+    expect(stats.totalSpend).toBe(1695.5);
     expect(formatDistance(12345.6)).toBe("12,346");
+    expect(formatCurrency(0)).toBe("¥0");
+    expect(formatCurrency(1830)).toBe("¥1,830");
+    expect(formatCurrency(5847.5)).toBe("¥5,847.5");
   });
 });

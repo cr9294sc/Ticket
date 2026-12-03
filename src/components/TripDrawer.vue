@@ -46,14 +46,25 @@ function typeBadge(type: TripItem["type"]): { label: string; cls: string } {
 </script>
 
 <template>
+  <!-- Mobile backdrop scrim -->
+  <div
+    v-if="store.isDrawerOpen.value"
+    class="fixed inset-0 z-[458] bg-slate-900/35 backdrop-blur-[1px] md:hidden"
+    @click="store.isDrawerOpen.value = false"
+  ></div>
+
   <aside
-    class="fixed top-16 right-4 bottom-6 z-[460] w-[calc(100vw-2rem)] sm:w-80 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-2xl flex flex-col overflow-hidden transition-all duration-200"
+    class="fixed inset-x-0 bottom-0 h-[74dvh] rounded-t-3xl pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:top-16 md:right-4 md:bottom-6 md:h-auto md:w-80 md:rounded-2xl md:pb-0 z-[460] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-2xl flex flex-col overflow-hidden transition-all duration-200"
     :class="
       store.isDrawerOpen.value
-        ? 'translate-x-0 opacity-100 pointer-events-auto'
-        : 'translate-x-6 opacity-0 pointer-events-none'
+        ? 'translate-y-0 md:translate-x-0 opacity-100 pointer-events-auto'
+        : 'translate-y-full md:translate-y-0 md:translate-x-6 opacity-0 pointer-events-none'
     "
   >
+    <!-- Mobile drag handle indicator -->
+    <div class="md:hidden flex justify-center pt-2 pb-0.5 shrink-0">
+      <span class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
+    </div>
     <!-- Drawer header & search -->
     <div class="p-3 border-b border-slate-200/70 dark:border-slate-700/60 space-y-2.5">
       <div class="flex items-center justify-between">

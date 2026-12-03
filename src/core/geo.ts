@@ -144,6 +144,16 @@ export function formatDistance(km: number): string {
   return Math.round(km).toLocaleString("zh-CN");
 }
 
+export function formatCurrency(amount: number): string {
+  if (!Number.isFinite(amount) || amount <= 0) return "¥0";
+  const rounded = Math.round(amount * 10) / 10;
+  const hasDecimal = Math.abs(rounded - Math.round(rounded)) > 1e-6;
+  return `¥${rounded.toLocaleString("zh-CN", {
+    minimumFractionDigits: hasDecimal ? 1 : 0,
+    maximumFractionDigits: hasDecimal ? 1 : 0,
+  })}`;
+}
+
 export interface ComputedStats {
   totalKm: number;
   flightKm: number;
@@ -158,12 +168,20 @@ export interface ComputedStats {
   airportCount: number;
   stationCount: number;
   earthLaps: number;
+  totalSpend: number;
+  flightSpend: number;
+  railSpend: number;
+  hsrSpend: number;
+  trainSpend: number;
 }
 
 export function computeStats(trips: TripItem[]): ComputedStats {
   let flightKm = 0;
   let hsrKm = 0;
   let trainKm = 0;
+  let flightSpend = 0;
+  let hsrSpend = 0;
+  let trainSpend = 0;
   let flightCount = 0;
   let hsrCount = 0;
   let trainCount = 0;
@@ -171,18 +189,22 @@ export function computeStats(trips: TripItem[]): ComputedStats {
   const stations = new Set<string>();
 
   for (const t of trips) {
+    const fare = Number.isFinite(t.price) ? (t.price as number) : 0;
     if (t.type === "FLIGHT") {
       flightKm += t.distanceKm;
+      flightSpend += fare;
       flightCount += 1;
       airports.add(t.fromId);
       airports.add(t.toId);
     } else if (t.type === "HSR") {
       hsrKm += t.distanceKm;
+      hsrSpend += fare;
       hsrCount += 1;
       stations.add(t.fromId);
       stations.add(t.toId);
     } else {
       trainKm += t.distanceKm;
+      trainSpend += fare;
       trainCount += 1;
       stations.add(t.fromId);
       stations.add(t.toId);
@@ -191,6 +213,8 @@ export function computeStats(trips: TripItem[]): ComputedStats {
 
   const railKm = hsrKm + trainKm;
   const totalKm = flightKm + railKm;
+  const railSpend = hsrSpend + trainSpend;
+  const totalSpend = flightSpend + railSpend;
   return {
     totalKm: Math.round(totalKm * 10) / 10,
     flightKm: Math.round(flightKm * 10) / 10,
@@ -205,5 +229,10 @@ export function computeStats(trips: TripItem[]): ComputedStats {
     airportCount: airports.size,
     stationCount: stations.size,
     earthLaps: Math.round((totalKm / EARTH_CIRCUMFERENCE_KM) * 100) / 100,
+    totalSpend: Math.round(totalSpend * 10) / 10,
+    flightSpend: Math.round(flightSpend * 10) / 10,
+    railSpend: Math.round(railSpend * 10) / 10,
+    hsrSpend: Math.round(hsrSpend * 10) / 10,
+    trainSpend: Math.round(trainSpend * 10) / 10,
   };
 }

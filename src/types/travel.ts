@@ -62,6 +62,8 @@ export interface TravelMetadata {
   stationCount: number;
   earthLaps: number;
   totalPrice?: number;
+  flightPrice?: number;
+  railPrice?: number;
   years: number[];
 }
 

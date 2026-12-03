@@ -34,8 +34,12 @@ const typeMeta = computed(() => {
 <template>
   <section
     v-if="trip"
-    class="fixed bottom-4 left-4 z-[455] w-[calc(100vw-2rem)] max-w-md rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100"
+    class="fixed inset-x-0 bottom-0 max-h-[58dvh] rounded-t-3xl pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:bottom-4 md:left-4 md:w-[calc(100vw-2rem)] md:max-w-md md:max-h-none md:rounded-2xl md:pb-0 z-[455] bg-white/95 dark:bg-slate-900/95 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-2xl overflow-hidden text-slate-800 dark:text-slate-100 flex flex-col"
   >
+    <!-- Mobile handle indicator -->
+    <div class="md:hidden flex justify-center pt-2 pb-0.5 shrink-0">
+      <span class="w-10 h-1 rounded-full bg-slate-300 dark:bg-slate-700"></span>
+    </div>
     <!-- Header -->
     <div class="px-4 py-3 border-b border-slate-200/70 dark:border-slate-700/60 flex items-start justify-between gap-3">
       <div class="min-w-0">
@@ -140,7 +144,7 @@ const typeMeta = computed(() => {
         </span>
       </div>
 
-      <div class="max-h-48 overflow-y-auto thin-scroll pr-1 space-y-1">
+      <div class="max-h-[28dvh] md:max-h-48 overflow-y-auto thin-scroll pr-1 space-y-1">
         <button
           v-for="(stop, idx) in trip.stops || []"
           :key="`${stop.name}-${idx}`"

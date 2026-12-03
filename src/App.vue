@@ -15,7 +15,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="relative w-screen h-screen overflow-hidden select-none">
+  <main class="relative w-screen h-[100dvh] overflow-hidden select-none">
     <TravelMap />
     <StatsCard />
     <ControlBar />

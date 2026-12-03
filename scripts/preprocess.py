@@ -946,7 +946,9 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
     hsr_km = sum(t["distanceKm"] for t in trips_out if t["type"] == "HSR")
     train_km = sum(t["distanceKm"] for t in trips_out if t["type"] == "TRAIN")
     total_km = flight_km + hsr_km + train_km
-    total_price = round(sum(t.get("price", 0.0) for t in trips_out), 1)
+    flight_price = round(sum(t.get("price", 0.0) for t in trips_out if t["type"] == "FLIGHT"), 1)
+    rail_price = round(sum(t.get("price", 0.0) for t in trips_out if t["type"] != "FLIGHT"), 1)
+    total_price = round(flight_price + rail_price, 1)
 
     flight_count = sum(1 for t in trips_out if t["type"] == "FLIGHT")
     hsr_count = sum(1 for t in trips_out if t["type"] == "HSR")
@@ -971,6 +973,8 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
             "stationCount": stations_visited,
             "earthLaps": round(total_km / EARTH_CIRCUMFERENCE_KM, 2),
             "totalPrice": total_price,
+            "flightPrice": flight_price,
+            "railPrice": rail_price,
             "years": years,
         },
         "trips": trips_out,
