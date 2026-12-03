@@ -13,3 +13,4 @@ src/wasm/
 __pycache__/
 
 rail-globe.github.io-main
+.cache/

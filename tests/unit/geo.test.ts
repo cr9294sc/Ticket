@@ -1,0 +1,115 @@
+import { describe, expect, it } from "vitest";
+import {
+  computeStats,
+  formatDistance,
+  greatCircleArc,
+  haversineKm,
+  isValidLngLat,
+  toLeafletLatLng,
+} from "@/core/geo";
+import type { LngLat, TripItem } from "@/types/travel";
+
+describe("geo utilities", () => {
+  it("computes accurate Haversine distance between PEK and SHA", () => {
+    const pek: LngLat = [116.5967, 40.07735];
+    const sha: LngLat = [121.33426, 31.1981];
+    const km = haversineKm(pek, sha);
+    expect(km).toBeGreaterThan(1065);
+    expect(km).toBeLessThan(1085);
+    expect(haversineKm(pek, pek)).toBe(0);
+  });
+
+  it("handles invalid coordinates safely", () => {
+    expect(isValidLngLat([116.5, 40.0])).toBe(true);
+    expect(isValidLngLat([200, 40])).toBe(false);
+    expect(isValidLngLat([Number.NaN, 40])).toBe(false);
+    expect(haversineKm([Number.NaN, 0], [0, 0])).toBe(0);
+  });
+
+  it("converts [lng, lat] to Leaflet [lat, lng]", () => {
+    expect(toLeafletLatLng([116.38, 39.86])).toEqual([39.86, 116.38]);
+  });
+
+  it("renders northern great-circle arc curving north of straight midpoint", () => {
+    const pek: LngLat = [116.5967, 40.07735];
+    const lhr: LngLat = [-0.45991, 51.47075];
+    const parts = greatCircleArc(pek, lhr, 32);
+    expect(parts.length).toBe(1);
+    const arc = parts[0];
+    expect(arc[0]).toEqual(pek);
+    expect(arc[arc.length - 1]).toEqual(lhr);
+    const mid = arc[Math.floor(arc.length / 2)];
+    expect(mid[1]).toBeGreaterThan(60); // Great circle PEK->LHR passes far north
+  });
+
+  it("splits trans-Pacific arcs cleanly across the antimeridian", () => {
+    const pek: LngLat = [116.5967, 40.07735];
+    const sfo: LngLat = [-122.375, 37.619];
+    const parts = greatCircleArc(pek, sfo, 48);
+    expect(parts.length).toBe(2);
+    for (const part of parts) {
+      for (let i = 1; i < part.length; i++) {
+        expect(Math.abs(part[i][0] - part[i - 1][0])).toBeLessThanOrEqual(180);
+      }
+    }
+  });
+
+  it("computes trip statistics and formats distance", () => {
+    const trips: TripItem[] = [
+      {
+        id: "1",
+        date: "2024-01-01",
+        year: 2024,
+        type: "FLIGHT",
+        code: "CA1501",
+        fromId: "PEK",
+        fromName: "北京首都",
+        fromCoord: [116.6, 40.08],
+        toId: "SHA",
+        toName: "上海虹桥",
+        toCoord: [121.33, 31.2],
+        distanceKm: 1074.5,
+        notes: "",
+      },
+      {
+        id: "2",
+        date: "2024-01-02",
+        year: 2024,
+        type: "HSR",
+        code: "G2",
+        fromId: "上海虹桥",
+        fromName: "上海虹桥",
+        fromCoord: [121.32, 31.19],
+        toId: "北京南",
+        toName: "北京南",
+        toCoord: [116.38, 39.86],
+        distanceKm: 1323,
+        notes: "",
+      },
+      {
+        id: "3",
+        date: "2024-01-03",
+        year: 2024,
+        type: "TRAIN",
+        code: "Z1",
+        fromId: "北京西",
+        fromName: "北京西",
+        fromCoord: [116.32, 39.89],
+        toId: "长沙",
+        toName: "长沙",
+        toCoord: [113.01, 28.19],
+        distanceKm: 1587,
+        notes: "",
+      },
+    ];
+    const stats = computeStats(trips);
+    expect(stats.flightCount).toBe(1);
+    expect(stats.hsrCount).toBe(1);
+    expect(stats.trainCount).toBe(1);
+    expect(stats.railCount).toBe(2);
+    expect(stats.airportCount).toBe(2);
+    expect(stats.stationCount).toBe(4);
+    expect(stats.totalKm).toBe(3984.5);
+    expect(formatDistance(12345.6)).toBe("12,346");
+  });
+});

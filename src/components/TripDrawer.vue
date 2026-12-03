@@ -1,0 +1,159 @@
+<script setup lang="ts">
+import { computed, ref } from "vue";
+import { ArrowUpDown, Plane, Search, TrainFront, X } from "lucide-vue-next";
+import { useTravelStore } from "@/stores/useTravelStore";
+import { formatDistance } from "@/core/geo";
+import type { TripItem } from "@/types/travel";
+
+const store = useTravelStore();
+const newestFirst = ref(true);
+
+const orderedTrips = computed(() => {
+  const list = [...store.filteredTrips.value];
+  list.sort((a, b) =>
+    newestFirst.value
+      ? b.date.localeCompare(a.date)
+      : a.date.localeCompare(b.date)
+  );
+  return list;
+});
+
+function pickTrip(trip: TripItem): void {
+  store.selectTrip(trip.id);
+  if (typeof window !== "undefined" && window.innerWidth < 768) {
+    store.isDrawerOpen.value = false;
+  }
+}
+
+function typeBadge(type: TripItem["type"]): { label: string; cls: string } {
+  if (type === "FLIGHT") {
+    return {
+      label: "飞行",
+      cls: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
+    };
+  }
+  if (type === "HSR") {
+    return {
+      label: "高铁",
+      cls: "bg-orange-500/15 text-orange-600 dark:text-orange-400",
+    };
+  }
+  return {
+    label: "普速",
+    cls: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
+  };
+}
+</script>
+
+<template>
+  <aside
+    class="fixed top-16 right-4 bottom-6 z-[460] w-[calc(100vw-2rem)] sm:w-80 rounded-2xl bg-white/90 dark:bg-slate-900/90 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-2xl flex flex-col overflow-hidden transition-all duration-200"
+    :class="
+      store.isDrawerOpen.value
+        ? 'translate-x-0 opacity-100 pointer-events-auto'
+        : 'translate-x-6 opacity-0 pointer-events-none'
+    "
+  >
+    <!-- Drawer header & search -->
+    <div class="p-3 border-b border-slate-200/70 dark:border-slate-700/60 space-y-2.5">
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-bold text-slate-800 dark:text-slate-100">
+          行程记录 ({{ orderedTrips.length }})
+        </span>
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            :title="newestFirst ? '当前：最新在前' : '当前：最早在前'"
+            class="flex items-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            @click="newestFirst = !newestFirst"
+          >
+            <ArrowUpDown class="w-3.5 h-3.5" />
+            <span>{{ newestFirst ? "最新" : "最早" }}</span>
+          </button>
+          <button
+            type="button"
+            title="关闭列表"
+            class="p-1 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            @click="store.isDrawerOpen.value = false"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+      </div>
+
+      <div class="relative">
+        <Search class="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <input
+          v-model="store.searchQuery.value"
+          type="text"
+          placeholder="搜索车次、航班、站点、备注..."
+          class="w-full pl-8 pr-7 py-1.5 text-xs rounded-xl bg-slate-100/90 dark:bg-slate-800/80 border border-transparent focus:border-sky-500/60 focus:outline-none text-slate-800 dark:text-slate-100 placeholder:text-slate-400"
+        />
+        <button
+          v-if="store.searchQuery.value"
+          type="button"
+          class="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200"
+          @click="store.searchQuery.value = ''"
+        >
+          <X class="w-3.5 h-3.5" />
+        </button>
+      </div>
+    </div>
+
+    <!-- Scrollable list -->
+    <div class="flex-1 overflow-y-auto thin-scroll p-2.5 space-y-2">
+      <div
+        v-if="orderedTrips.length === 0"
+        class="text-center text-xs text-slate-400 py-10"
+      >
+        没有匹配的行程记录
+      </div>
+
+      <button
+        v-for="trip in orderedTrips"
+        :key="trip.id"
+        type="button"
+        class="w-full text-left rounded-xl p-2.5 border transition-all"
+        :class="
+          store.selectedTripId.value === trip.id
+            ? 'bg-sky-50/90 dark:bg-sky-950/50 border-sky-500/60 shadow-sm'
+            : 'bg-white/60 dark:bg-slate-800/40 border-slate-200/70 dark:border-slate-700/50 hover:border-slate-300 dark:hover:border-slate-600'
+        "
+        @click="pickTrip(trip)"
+      >
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5 min-w-0">
+            <span
+              class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold shrink-0"
+              :class="typeBadge(trip.type).cls"
+            >
+              <Plane v-if="trip.type === 'FLIGHT'" class="w-3 h-3" />
+              <TrainFront v-else class="w-3 h-3" />
+              {{ typeBadge(trip.type).label }}
+            </span>
+            <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+              {{ trip.code }}
+            </span>
+          </div>
+          <span class="text-[11px] text-slate-400 tabular-nums shrink-0">{{ trip.date }}</span>
+        </div>
+
+        <div class="mt-1.5 flex items-center justify-between text-xs">
+          <span class="font-medium text-slate-700 dark:text-slate-200 truncate">
+            {{ trip.fromName }} → {{ trip.toName }}
+          </span>
+          <span class="text-[11px] font-semibold tabular-nums text-slate-500 dark:text-slate-400 ml-2 shrink-0">
+            {{ formatDistance(trip.distanceKm) }} km
+          </span>
+        </div>
+
+        <p
+          v-if="trip.notes"
+          class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate"
+        >
+          {{ trip.notes }}
+        </p>
+      </button>
+    </div>
+  </aside>
+</template>

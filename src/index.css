@@ -2,95 +2,71 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer base {
-  body {
-    user-select: none;
-    -webkit-font-smoothing: antialiased;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "WenQuanYi Micro Hei", sans-serif;
-  }
+html,
+body,
+#app {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
 }
 
-.glass-panel {
-  backdrop-filter: blur(12px);
-  -webkit-backdrop-filter: blur(12px);
+.leaflet-container {
+  font-family: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", "Microsoft YaHei", sans-serif;
+  background-color: #e2e8f0;
 }
 
-/* Custom scrollbar */
-::-webkit-scrollbar {
-  width: 6px;
-  height: 6px;
+html.dark .leaflet-container {
+  background-color: #0b1120;
 }
-::-webkit-scrollbar-track {
+
+.leaflet-tile-pane.osm-muted-light {
+  filter: saturate(0.35) brightness(1.04) contrast(0.92);
+}
+
+.leaflet-tile-pane.osm-muted-dark {
+  filter: invert(92%) hue-rotate(180deg) brightness(0.92) contrast(0.92) saturate(0.65);
+}
+
+.leaflet-tooltip.travel-tooltip {
+  background: rgba(255, 255, 255, 0.94);
+  color: #0f172a;
+  border: 1px solid rgba(148, 163, 184, 0.4);
+  border-radius: 0.6rem;
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  padding: 6px 10px;
+  font-size: 12px;
+  line-height: 1.4;
+  backdrop-filter: blur(8px);
+}
+
+.leaflet-tooltip.travel-tooltip::before {
+  display: none;
+}
+
+html.dark .leaflet-tooltip.travel-tooltip {
+  background: rgba(15, 23, 42, 0.94);
+  color: #f1f5f9;
+  border-color: rgba(71, 85, 105, 0.6);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+
+/* Custom subtle scrollbars */
+.thin-scroll::-webkit-scrollbar {
+  width: 5px;
+  height: 5px;
+}
+
+.thin-scroll::-webkit-scrollbar-track {
   background: transparent;
 }
-::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.5);
+
+.thin-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(107, 114, 128, 0.8);
-}
 
-
-@layer components {
-  .field {
-    @apply w-full rounded-lg px-3 py-2 text-sm border outline-none transition-colors;
-    @apply bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-600;
-    @apply text-slate-900 dark:text-slate-100 focus:border-sky-500;
-    user-select: text;
-  }
-  .field-label {
-    @apply block text-xs mb-1 font-medium text-slate-500 dark:text-slate-400;
-  }
-  .btn {
-    @apply px-3 py-1.5 rounded-lg text-sm font-semibold transition-all active:scale-95;
-  }
-  .btn-primary {
-    @apply bg-sky-600 hover:bg-sky-500 text-white;
-  }
-  .btn-ghost {
-    @apply bg-slate-200 hover:bg-slate-300 text-slate-800 dark:bg-slate-700 dark:hover:bg-slate-600 dark:text-slate-100;
-  }
-}
-
-@layer utilities {
-  .text-caption {
-    font-size: 0.75rem !important;
-    line-height: 1rem !important;
-    letter-spacing: 0.0333333333em;
-  }
-  .text-subtitle-2 {
-    font-size: 0.875rem !important;
-    line-height: 1.25rem !important;
-    font-weight: 600;
-    letter-spacing: 0.0071428571em;
-  }
-  .text-subtitle-1 {
-    font-size: 1rem !important;
-    line-height: 1.5rem !important;
-    font-weight: 600;
-    letter-spacing: 0.009375em;
-  }
-  .text-body-2 {
-    font-size: 0.875rem !important;
-    line-height: 1.25rem !important;
-  }
-  .text-h5 {
-    font-size: 1.25rem !important;
-    line-height: 1.5rem !important;
-    font-weight: 800;
-  }
-  .text-h6 {
-    font-size: 1rem !important;
-    line-height: 1.35rem !important;
-    font-weight: 700;
-  }
-  .line-height-1,
-  .lh-1 {
-    line-height: 1 !important;
-  }
-  .line-height-tight,
-  .lh-tight {
-    line-height: 1.25 !important;
-  }
+.thin-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.6);
 }

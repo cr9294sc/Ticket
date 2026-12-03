@@ -1,70 +1,46 @@
 <script setup lang="ts">
-import { ref } from "vue";
-import MapCanvas from "./components/MapCanvas.vue";
-import DashboardOverlay from "./components/DashboardOverlay.vue";
-import FilterToolbar from "./components/FilterToolbar.vue";
-import TimelineSlider from "./components/TimelineSlider.vue";
-import DataImportModal from "./components/DataImportModal.vue";
-import TripEntryModal from "./components/TripEntryModal.vue";
-import TripListDrawer from "./components/TripListDrawer.vue";
-import ThemeToggle from "./components/ThemeToggle.vue";
-import { useTripStore } from "./stores/useTripStore";
+import { onMounted } from "vue";
+import TravelMap from "@/components/TravelMap.vue";
+import StatsCard from "@/components/StatsCard.vue";
+import ControlBar from "@/components/ControlBar.vue";
+import TripDrawer from "@/components/TripDrawer.vue";
+import TripDetailCard from "@/components/TripDetailCard.vue";
+import { useTravelStore } from "@/stores/useTravelStore";
 
-const tripStore = useTripStore();
-const isImportModalOpen = ref(false);
+const store = useTravelStore();
+
+onMounted(() => {
+  store.fetchData();
+});
 </script>
 
 <template>
-  <v-app>
-    <v-main class="relative w-screen h-screen overflow-hidden p-0 m-0">
-      <!-- Interactive MapLibre GL Layer -->
-      <MapCanvas />
+  <main class="relative w-screen h-screen overflow-hidden select-none">
+    <TravelMap />
+    <StatsCard />
+    <ControlBar />
+    <TripDrawer />
+    <TripDetailCard />
 
-      <!-- Top Left Dashboard -->
-      <DashboardOverlay />
-
-      <!-- Top Right Controls: Filter Toolbar & Theme Toggle -->
-      <div class="fixed top-4 right-4 z-20 flex items-center gap-2">
-        <FilterToolbar @open-import="isImportModalOpen = true" />
-        <ThemeToggle />
-      </div>
-
-      <!-- Bottom Center Draggable Timeline Slider -->
-      <TimelineSlider />
-
-      <!-- Trip Entry & Edit Modal -->
-      <TripEntryModal />
-
-      <!-- Trip List & Management Drawer -->
-      <TripListDrawer />
-
-      <!-- Data Import & Management Modal -->
-      <DataImportModal
-        :isOpen="isImportModalOpen"
-        @close="isImportModalOpen = false"
-      />
-
-      <!-- Loading Overlay -->
-      <v-overlay
-        :model-value="tripStore.isLoading.value"
-        class="align-center justify-center"
-        persistent
+    <!-- Loading overlay -->
+    <div
+      v-if="store.isLoading.value"
+      class="fixed inset-0 z-[500] bg-slate-900/40 backdrop-blur-sm flex items-center justify-center"
+    >
+      <div
+        class="rounded-2xl bg-white/95 dark:bg-slate-900/95 px-6 py-4 shadow-2xl border border-slate-200 dark:border-slate-700 flex items-center gap-3 text-sm font-semibold text-slate-800 dark:text-slate-100"
       >
-        <div class="d-flex flex-column align-center gap-3 text-white">
-          <v-progress-circular color="primary" indeterminate size="60" />
-          <div class="text-subtitle-1 font-weight-bold">加载个人旅行足迹中...</div>
-        </div>
-      </v-overlay>
-    </v-main>
-  </v-app>
-</template>
+        <span class="w-4 h-4 rounded-full border-2 border-sky-500 border-t-transparent animate-spin" />
+        <span>加载旅行足迹中...</span>
+      </div>
+    </div>
 
-<style>
-html, body, #app {
-  width: 100%;
-  height: 100%;
-  margin: 0;
-  padding: 0;
-  overflow: hidden;
-}
-</style>
+    <!-- Error banner -->
+    <div
+      v-else-if="store.error.value"
+      class="fixed bottom-6 left-1/2 -translate-x-1/2 z-[500] rounded-xl bg-rose-600 text-white px-4 py-2.5 shadow-lg text-xs font-medium"
+    >
+      {{ store.error.value }}
+    </div>
+  </main>
+</template>

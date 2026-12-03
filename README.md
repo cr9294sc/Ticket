@@ -1,25 +1,11 @@
-# 个人飞行与高铁足迹 · China Travel Traces
+# 旅途足迹 · Travel Traces (v2)
 
-基于 HTML5 Canvas 2D 与 Vue 3 构建的高性能个人中国旅行轨迹可视化工具，支持自动大圆测地线计算、航司品牌色谱匹配、流光粒子动画与明暗主题切换，完全托管于 GitHub Pages。
+基于 **Vue 3 + TypeScript + Tailwind CSS + Leaflet (Canvas)** 构建的轻量级个人飞行与铁路足迹可视化平台。
 
----
-
-## 🌟 核心特性
-
-- **中国标准投影 (Albers China)**：基于 D3-geo 的等面积圆锥投影，告别墨卡托高纬度拉伸，真实呈现中国版图与省界细线。
-- **高精几何与渲染引擎**：
-  - **飞行轨迹**：二次贝塞尔拱起金色渐变弧线，支持航司品牌主色渲染与流光粒子循环动画。
-  - **高铁轨迹**：经典绿色虚线，平滑连接各大铁路枢纽。
-  - **视觉自适应**：线宽与站点半径随地图缩放级别动态反向衰减，缩放清晰不遮挡。
-- **流畅交互体验 (Pan & Zoom)**：
-  - 硬件级 2D 仿射变换矩阵，支持以鼠标为中心的连续滚轮缩放与全画布平滑拖拽。
-  - 射线拾取与贝塞尔曲线碰撞检测：鼠标悬停即时高亮轨迹并弹出行程卡片。
-- **多维动态仪表盘**：
-  - 实时累计飞行/高铁总里程、等效环绕地球圈数与出行频次。
-  - 交通方式比例切片、打卡最多枢纽、常坐航司与常乘高铁排行榜。
-  - 支持按「全部 / 仅飞行 / 仅高铁」及各年份时间轴动态过滤。
-- **明暗主题状态机**：支持一键在亮色与深蓝黑夜模式之间无缝平滑切换。
-- **CI/CD 零维护部署**：基于 Python 预处理脚本与 GitHub Actions，每次推送更新 `data/my_trips.csv` 自动重新构建并发布至 GitHub Pages。
+- **飞机行程**：基于 OurAirports 全球 **5,300+** 商用机场真实 WGS-84 坐标，自动生成球面大圆航线（Slerp）并支持跨日界线平滑分段。
+- **铁路行程**：结合 [RailLog 开放 API](https://raillog.top/api-docs/) 历史时刻表（获取精准经停站序列、到发时刻与官方里程）与 Rail-Globe OSM 铁路拓扑图（海外线路回退至 BRouter 铁路路由），在本地通过 Dijkstra 寻路绘出贴合真实铁轨的铁路轨迹；所有时刻表与铁轨几何均增量缓存至仓库，CI/CD 零外部网络依赖。
+- **全球免费 OSM 底图**：全程直连标准 OpenStreetMap 免费全球瓦片，极简模式自动为浅色/深色主题柔化或暗化底图以突出轨迹，支持一键切换原色 OSM 底图，并支持叠加 OpenRailwayMap 全球铁路线网图层。
+- **高性能低开销**：Leaflet 统一 Canvas 渲染器，无高耗电常驻动画循环，数百条全球轨迹丝滑缩放与拖拽。
 
 ---
 
@@ -27,72 +13,74 @@
 
 ```text
 Ticket/
-├── .github/workflows/deploy.yml   # GitHub Actions 自动化部署工作流
-├── data/                          # 原始数据源
-│   ├── airports.js                # 机场数据库、城市与航司色谱
-│   ├── station_geo.json           # 3276+ 火车站 WGS-84 经纬度
-│   ├── trains_base.json           # 高铁车次基准库
-│   ├── world.json                 # 基础地理轮廓
-│   └── my_trips.csv               # 个人出行记录原始表（用户日常维护）
+├── .github/workflows/deploy.yml   # GitHub Actions 离线自动化构建与 Pages 部署
+├── data/
+│   ├── my_trips.csv               # 个人出行记录主数据源（日常维护）
+│   ├── airports_global.json       # OurAirports + 中文名合并全球机场坐标库 (<500KB)
+│   ├── station_geo.json           # 全国 3276+ 火车站 WGS-84 经纬度基准
+│   └── rail_cache.json            # RailLog 时刻表 + BRouter 铁轨几何离线缓存
 ├── scripts/
-│   └── preprocess.py              # 数据清洗、坐标关联与大圆测地线精算脚本
+│   ├── build_airports.py          # 从 OurAirports 更新全球机场库
+│   ├── preprocess.py              # 核心预处理脚本（支持 --sync 在线同步 / 默认纯离线构建）
+│   └── verify.sh                  # 一键全量质量门禁脚本
 ├── public/data/
-│   ├── china_provinces.json       # 精简版中国省界与海岸线 GeoJSON
-│   ├── locations.json             # 预处理输出：已打卡站点字典
-│   └── trips.json                 # 预处理输出：结构化行程与元统计
-└── src/
-    ├── core/                      # Canvas 2D、投影与数学引擎
-    ├── stores/                    # 响应式状态管理（行程与主题）
-    └── components/                # 地图画布、仪表盘与悬浮卡片
+│   ├── trips.json                 # 预处理输出：结构化行程明细与轨线
+│   └── locations.json             # 预处理输出：已打卡机场与车站索引
+├── src/
+│   ├── core/geo.ts                # 球面 Haversine 测距、大圆 Slerp、统计计算
+│   ├── stores/useTravelStore.ts   # 全局筛选、选中、主题与底图状态
+│   └── components/                # TravelMap / StatsCard / ControlBar / TripDrawer / TripDetailCard
+└── tests/unit/                    # Vitest 地理算法与数据完整性测试
 ```
 
 ---
 
 ## 📝 记录个人行程 (`data/my_trips.csv`)
 
-直接在 Excel 或文本编辑器中编辑 `data/my_trips.csv`，示例：
+直接编辑 `data/my_trips.csv` 即可，支持向后兼容的 6 列格式及可选扩展列 `model`、`seat`：
 
 ```csv
-date,type,code,from,to,notes
-2024-05-01,flight,CA1501,PEK,SHA,首都-虹桥 国航公务出差
-2024-05-04,hsr,G1,北京南,上海虹桥,复兴号 京沪标杆
+date,type,code,from,to,notes,model,seat
+2024-05-01,flight,CA1501,PEK,SHA,首都-虹桥 国航公务出差,A350-900,公务舱
+2024-05-04,hsr,G1,北京南,上海虹桥,复兴号 京沪标杆,CR400AF,二等座
+2024-08-12,train,Z1,北京西,长沙,夕发朝至直达特快,25T,软卧
 ```
 
 - `date`: 日期 (`YYYY-MM-DD`)
-- `type`: `flight` (飞机) 或 `hsr` (高铁)
-- `code`: 航班号 (如 `CA1501`) 或车次号 (如 `G1`)
-- `from` / `to`: 起止点。飞机支持 IATA 三字码（如 `PEK`）或机场/城市名；高铁支持火车站名（如 `北京南`, `上海虹桥`）。预处理脚本具备智能别名匹配与容错机制。
-- `notes`: 选填备注。
+- `type`: `flight`（飞行）、`hsr`（高铁动车）或 `train`（普速列车；G/C/D 开头自动归为高铁，其余归为普速）
+- `code`: 航班号（如 `CA1501`）或车次号（如 `G1`, `Z1`）
+- `from` / `to`: 飞机填写机场 IATA 三字码（如 `PEK`, `NRT`, `JFK`）；火车填写站名（如 `北京南`, `上海虹桥`）
+- `notes` / `model` / `seat`: 选填备注、机型/车型、舱位/席别
 
 ---
 
-## 🛠️ 本地运行与构建
+## 🛠️ 本地运行与数据同步
 
-### 1. 预处理数据
-
-```bash
-python3 scripts/preprocess.py
-```
-
-### 2. 启动前端开发服务器
-
+### 1. 安装前端依赖
 ```bash
 npm install
+```
+
+### 2. 新增火车行程后在线同步时刻表与铁轨几何
+```bash
+npm run data:sync
+```
+> 仅针对未缓存的车次和站点区间请求 RailLog API、Rail-Globe 铁路拓扑（海外回退 BRouter）及 OSM Nominatim，并将抽稀后的时刻表与铁轨几何增量保存至 `data/rail_cache.json`。
+
+### 3. 纯离线构建静态数据并启动预览
+```bash
+npm run data:build
 npm run dev
 ```
 
-### 3. 打包生产静态资源
-
+### 4. 全量质量门禁校验
 ```bash
-npm run build
+bash scripts/verify.sh --all
 ```
 
 ---
 
 ## 🚀 部署至 GitHub Pages
 
-项目已内置 `.github/workflows/deploy.yml`。只需在 GitHub 仓库中开启 Pages 功能：
-
-1. 进入 GitHub 仓库设置：**Settings** -> **Pages**。
-2. 将 **Source** 更改为 **GitHub Actions**。
-3. 推送代码到 `main` 分支，工作流将自动执行数据预处理与构建发布。
+1. 在本地完成 `npm run data:sync` 后，将 `data/my_trips.csv` 与更新后的 `data/rail_cache.json` 提交并推送到 `main` 分支。
+2. GitHub Actions 将执行 **100% 离线** 的 `python3 scripts/preprocess.py`、`npm test`、`npm run build` 并自动发布至 GitHub Pages。

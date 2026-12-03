@@ -1,8 +1,6 @@
 import { createApp } from "vue";
-import App from "./App.vue";
-import { vuetify } from "./plugins/vuetify";
+import "leaflet/dist/leaflet.css";
 import "./index.css";
+import App from "./App.vue";
 
-const app = createApp(App);
-app.use(vuetify);
-app.mount("#app");
+createApp(App).mount("#app");
