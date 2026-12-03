@@ -57,6 +57,8 @@ const AIRPORTS = {
   NGB: { city: "宁波", name: "栎社", lat: 29.8267, lng: 121.4612 },
   LJG: { city: "丽江", name: "三义", lat: 26.68, lng: 100.246 },
   JHG: { city: "西双版纳", name: "嘎洒", lat: 21.9739, lng: 100.7602 },
+  FUO: { city: "佛山", name: "沙堤", lat: 23.0825, lng: 113.07083 },
+  JXA: { city: "鸡西", name: "兴凯湖", lat: 45.293, lng: 131.193 },
 
   // 热门旅游城市
   DYG: { city: "张家界", name: "荷花", lat: 29.1028, lng: 110.4431 },
