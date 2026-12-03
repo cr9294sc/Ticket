@@ -26,8 +26,8 @@ const typeMeta = computed(() => {
   if (t === "INTERCITY") {
     return {
       label: "城际铁路",
-      badge: "bg-violet-500/15 text-violet-600 dark:text-violet-400",
-      dot: "bg-violet-500",
+      badge: "bg-green-500/15 text-green-600 dark:text-green-400",
+      dot: "bg-green-500",
     };
   }
   return {

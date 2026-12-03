@@ -710,9 +710,9 @@ def classify_trip_type(raw_type: str, code: str) -> str:
         return "FLIGHT"
     if t in ("hsr", "intercity", "train", "rail"):
         c = code.strip().upper()
-        if c.startswith("C"):
+        if c.startswith(("C", "S")):
             return "INTERCITY"
-        return "HSR" if c.startswith(("G", "D", "S")) else "TRAIN"
+        return "HSR" if c.startswith(("G", "D")) else "TRAIN"
     raise ValueError(f"Unsupported trip type: {raw_type}")
 
 
