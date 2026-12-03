@@ -49,7 +49,9 @@ const typeMeta = computed(() => {
             {{ typeMeta.label }}
           </span>
           <span class="text-sm font-extrabold tracking-tight">{{ trip.code }}</span>
-          <span class="text-xs text-slate-400 tabular-nums">{{ trip.date }}</span>
+          <span class="text-xs text-slate-400 tabular-nums">
+            {{ trip.date }}<span v-if="trip.departTime" class="ml-1">{{ trip.departTime }}</span>
+          </span>
           <span
             v-if="trip.model"
             class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300"
@@ -61,6 +63,12 @@ const typeMeta = computed(() => {
             class="px-1.5 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-[10px] text-slate-600 dark:text-slate-300"
           >
             {{ trip.seat }}
+          </span>
+          <span
+            v-if="trip.price !== undefined"
+            class="px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-700 dark:text-amber-300 text-[10px] font-semibold tabular-nums"
+          >
+            ¥{{ trip.price.toFixed(1) }}
           </span>
         </div>
 

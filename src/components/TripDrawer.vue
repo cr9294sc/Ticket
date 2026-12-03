@@ -135,7 +135,9 @@ function typeBadge(type: TripItem["type"]): { label: string; cls: string } {
               {{ trip.code }}
             </span>
           </div>
-          <span class="text-[11px] text-slate-400 tabular-nums shrink-0">{{ trip.date }}</span>
+          <span class="text-[11px] text-slate-400 tabular-nums shrink-0">
+            {{ trip.date }}<span v-if="trip.departTime" class="ml-1">{{ trip.departTime }}</span>
+          </span>
         </div>
 
         <div class="mt-1.5 flex items-center justify-between text-xs">
@@ -147,12 +149,22 @@ function typeBadge(type: TripItem["type"]): { label: string; cls: string } {
           </span>
         </div>
 
-        <p
-          v-if="trip.notes"
-          class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 truncate"
+        <div
+          v-if="trip.seat || trip.price !== undefined || trip.notes"
+          class="mt-1 flex items-center justify-between gap-2 text-[11px] text-slate-500 dark:text-slate-400"
         >
-          {{ trip.notes }}
-        </p>
+          <span class="truncate">
+            <template v-if="trip.seat">{{ trip.seat }}</template>
+            <template v-if="trip.seat && trip.notes"> · </template>
+            <template v-if="trip.notes">{{ trip.notes }}</template>
+          </span>
+          <span
+            v-if="trip.price !== undefined"
+            class="font-semibold tabular-nums text-amber-600 dark:text-amber-400 shrink-0"
+          >
+            ¥{{ trip.price.toFixed(1) }}
+          </span>
+        </div>
       </button>
     </div>
   </aside>

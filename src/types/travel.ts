@@ -29,6 +29,8 @@ export interface TripItem {
   toCoord: LngLat;
   distanceKm: number;
   notes: string;
+  departTime?: string;
+  price?: number;
   model?: string;
   seat?: string;
   timetableVersion?: string;
@@ -59,6 +61,7 @@ export interface TravelMetadata {
   airportCount: number;
   stationCount: number;
   earthLaps: number;
+  totalPrice?: number;
   years: number[];
 }
 

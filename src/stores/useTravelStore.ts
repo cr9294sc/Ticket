@@ -67,7 +67,7 @@ const filteredTrips = computed<TripItem[]>(() => {
     if (transportFilter.value === "RAIL" && t.type === "FLIGHT") return false;
     if (yearFilter.value !== "ALL" && t.year !== yearFilter.value) return false;
     if (q) {
-      const hay = `${t.code} ${t.fromId} ${t.fromName} ${t.toId} ${t.toName} ${t.notes}`.toLowerCase();
+      const hay = `${t.code} ${t.fromId} ${t.fromName} ${t.toId} ${t.toName} ${t.seat ?? ""} ${t.notes}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;

@@ -710,7 +710,7 @@ def classify_trip_type(raw_type: str, code: str) -> str:
         return "FLIGHT"
     if t in ("hsr", "train", "rail"):
         c = code.strip().upper()
-        return "HSR" if c.startswith(("G", "C", "D")) else "TRAIN"
+        return "HSR" if c.startswith(("G", "C", "D", "S")) else "TRAIN"
     raise ValueError(f"Unsupported trip type: {raw_type}")
 
 
@@ -759,6 +759,16 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
             notes = (row.get("notes") or "").strip()
             model = (row.get("model") or "").strip()
             seat = (row.get("seat") or "").strip()
+            depart_time = (row.get("depart_time") or "").strip()
+            price_raw = (row.get("price") or "").strip()
+            price_val: float | None = None
+            if price_raw:
+                try:
+                    parsed_p = round(float(price_raw), 1)
+                    if parsed_p > 0:
+                        price_val = parsed_p
+                except ValueError:
+                    pass
 
             trip_type = classify_trip_type(raw_type, code)
             year = int(date_str[:4])
@@ -800,6 +810,10 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
                     item["model"] = model
                 if seat:
                     item["seat"] = seat
+                if depart_time:
+                    item["departTime"] = depart_time
+                if price_val is not None:
+                    item["price"] = price_val
                 trips_out.append(item)
             else:
                 origin_st = normalize_station_name(from_raw)
@@ -914,6 +928,10 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
                     item["model"] = model
                 if seat:
                     item["seat"] = seat
+                if depart_time:
+                    item["departTime"] = depart_time
+                if price_val is not None:
+                    item["price"] = price_val
                 trips_out.append(item)
 
     if sync:
@@ -928,6 +946,7 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
     hsr_km = sum(t["distanceKm"] for t in trips_out if t["type"] == "HSR")
     train_km = sum(t["distanceKm"] for t in trips_out if t["type"] == "TRAIN")
     total_km = flight_km + hsr_km + train_km
+    total_price = round(sum(t.get("price", 0.0) for t in trips_out), 1)
 
     flight_count = sum(1 for t in trips_out if t["type"] == "FLIGHT")
     hsr_count = sum(1 for t in trips_out if t["type"] == "HSR")
@@ -951,6 +970,7 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
             "airportCount": airports_visited,
             "stationCount": stations_visited,
             "earthLaps": round(total_km / EARTH_CIRCUMFERENCE_KM, 2),
+            "totalPrice": total_price,
             "years": years,
         },
         "trips": trips_out,
