@@ -1,9 +1,21 @@
 <script setup lang="ts">
-import { onMounted, onUnmounted, ref, watch } from "vue";
+import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import L from "leaflet";
-import { Plus, Minus, Maximize2 } from "lucide-vue-next";
+import { Maximize2, Minus, Plus, X } from "lucide-vue-next";
 import { useTravelStore } from "@/stores/useTravelStore";
-import { greatCircleArc, toLeafletLatLng, isValidLngLat } from "@/core/geo";
+import { formatDistance, greatCircleArc, isValidLngLat, toLeafletLatLng } from "@/core/geo";
+import {
+  computeArrowChevrons,
+  getHeatRouteStyle,
+  getLaneOffsetPx,
+  getRoutePalette,
+  groupDirectedRoutes,
+  offsetScreenPolyline,
+  pointToPolylineDistPx,
+  type DirectedRouteGroup,
+  type HeatRouteStyle,
+  type ScreenPoint,
+} from "@/core/routes";
 import type { TripItem, TripType } from "@/types/travel";
 
 const store = useTravelStore();
@@ -18,49 +30,91 @@ let routesGroup: L.LayerGroup | null = null;
 let hubsGroup: L.LayerGroup | null = null;
 let selectionGroup: L.LayerGroup | null = null;
 
-const routeEntries: Array<{
-  trip: TripItem;
-  polylines: L.Polyline[];
-  baseStyle: L.PathOptions;
-}> = [];
+interface RenderedRouteEntry {
+  group: DirectedRouteGroup;
+  style: HeatRouteStyle;
+  haloPolylines: L.Polyline[];
+  corePolylines: L.Polyline[];
+  filamentPolylines: L.Polyline[];
+  arrowPolylines: L.Polyline[];
+  offsetScreenSegments: ScreenPoint[][];
+}
 
+const routeEntries: RenderedRouteEntry[] = [];
 let hasFittedInitial = false;
 
-function getRouteStyle(type: TripType, dark: boolean): L.PathOptions {
-  if (type === "FLIGHT") {
-    return {
-      color: dark ? "#38bdf8" : "#0284c7",
-      weight: 1.8,
-      opacity: 0.75,
-      dashArray: "5 4",
-    };
+// Corridor click popover state
+const popoverTrips = ref<TripItem[]>([]);
+const popoverAnchor = ref<{ x: number; y: number } | null>(null);
+const popoverModeFilter = ref<"ALL" | TripType>("ALL");
+
+const isPopoverOpen = computed(() => popoverTrips.value.length > 0 && popoverAnchor.value !== null);
+
+const popoverAvailableTypes = computed<TripType[]>(() => {
+  const seen = new Set<TripType>();
+  for (const t of popoverTrips.value) seen.add(t.type);
+  const order: TripType[] = ["HSR", "INTERCITY", "TRAIN", "FLIGHT"];
+  return order.filter((t) => seen.has(t));
+});
+
+const visiblePopoverTrips = computed<TripItem[]>(() => {
+  if (popoverModeFilter.value === "ALL") return popoverTrips.value;
+  return popoverTrips.value.filter((t) => t.type === popoverModeFilter.value);
+});
+
+const popoverPositionStyle = computed<Record<string, string>>(() => {
+  if (!popoverAnchor.value || typeof window === "undefined") {
+    const empty: Record<string, string> = {};
+    return empty;
   }
-  if (type === "HSR") {
-    return {
-      color: dark ? "#fb923c" : "#ea580c",
-      weight: 2.6,
-      opacity: 0.88,
-    };
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const panelW = Math.min(320, vw - 24);
+  const panelMaxH = 340;
+  let left = popoverAnchor.value.x + 14;
+  if (left + panelW > vw - 12) {
+    left = Math.max(12, popoverAnchor.value.x - panelW - 14);
   }
-  if (type === "INTERCITY") {
-    return {
-      color: dark ? "#4ade80" : "#16a34a",
-      weight: 2.5,
-      opacity: 0.88,
-    };
+  let top = popoverAnchor.value.y - 36;
+  if (top + panelMaxH > vh - 16) {
+    top = Math.max(16, vh - panelMaxH - 16);
   }
+  top = Math.max(16, top);
   return {
-    color: dark ? "#34d399" : "#059669",
-    weight: 2.4,
-    opacity: 0.85,
+    left: `${Math.round(left)}px`,
+    top: `${Math.round(top)}px`,
+    width: `${panelW}px`,
   };
+});
+
+function closePopover(): void {
+  popoverTrips.value = [];
+  popoverAnchor.value = null;
+  popoverModeFilter.value = "ALL";
+}
+
+function pickPopoverTrip(trip: TripItem): void {
+  closePopover();
+  store.selectTrip(trip.id);
+}
+
+function typeLabel(type: TripType): string {
+  if (type === "FLIGHT") return "飞行";
+  if (type === "HSR") return "高铁";
+  if (type === "INTERCITY") return "城际";
+  return "普速";
+}
+
+function typeDotColor(type: TripType): string {
+  return getRoutePalette(type, store.isDark.value).base;
 }
 
 function syncBasemap(): void {
   if (!map) return;
   if (!baseTileLayer) {
     baseTileLayer = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
+      attribution:
+        '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank">OpenStreetMap</a>',
       maxZoom: 19,
     }).addTo(map);
     baseTileLayer.bringToBack();
@@ -82,7 +136,8 @@ function syncRailOverlay(): void {
       railOverlayLayer = L.tileLayer(
         "https://{s}.tiles.openrailwaymap.org/standard/{z}/{x}/{y}.png",
         {
-          attribution: '&copy; <a href="https://www.openrailwaymap.org/" target="_blank">OpenRailwayMap</a>',
+          attribution:
+            '&copy; <a href="https://www.openrailwaymap.org/" target="_blank">OpenRailwayMap</a>',
           maxZoom: 18,
           opacity: 0.72,
         }
@@ -124,10 +179,8 @@ function fitAllTrips(animate = true): void {
   }
   const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
   map.fitBounds(bounds, {
-    paddingTopLeft: isMobile ? [24, 112] : [48, 76],
-    paddingBottomRight: isMobile
-      ? [24, 84]
-      : [store.isDrawerOpen.value ? 360 : 48, 60],
+    paddingTopLeft: isMobile ? [24, 92] : [368, 72],
+    paddingBottomRight: isMobile ? [24, 150] : [48, 86],
     maxZoom: 7,
     animate,
   });
@@ -140,89 +193,148 @@ function renderRoutesAndHubs(): void {
   routeEntries.length = 0;
 
   const dark = store.isDark.value;
-  const selectedId = store.selectedTripId.value;
+  const hasSelection = Boolean(store.selectedTrip.value);
+  const dimFactor = hasSelection ? 0.2 : 1;
+  const groups = groupDirectedRoutes(store.filteredTrips.value);
 
-  for (const trip of store.filteredTrips.value) {
-    const baseStyle = getRouteStyle(trip.type, dark);
-    const segments =
-      trip.type === "FLIGHT"
-        ? greatCircleArc(trip.fromCoord, trip.toCoord)
-        : trip.path && trip.path.length >= 2
-          ? [trip.path]
-          : [[trip.fromCoord, trip.toCoord]];
+  for (const group of groups) {
+    const style = getHeatRouteStyle(group.type, group.count, dark);
+    const laneOffset = getLaneOffsetPx(group.type);
+    const haloPolylines: L.Polyline[] = [];
+    const corePolylines: L.Polyline[] = [];
+    const filamentPolylines: L.Polyline[] = [];
+    const arrowPolylines: L.Polyline[] = [];
+    const offsetScreenSegments: ScreenPoint[][] = [];
 
-    const polylines: L.Polyline[] = [];
-    const tooltipHtml = `<div class="font-semibold">${trip.code} · ${trip.fromName} → ${trip.toName}</div><div class="text-[11px] opacity-75">${trip.date} · ${Math.round(trip.distanceKm).toLocaleString("zh-CN")} km</div>`;
+    const latestTrip = [...group.trips].sort((a, b) => b.date.localeCompare(a.date))[0];
+    const tooltipHtml = `<div class="font-semibold">${typeLabel(group.type)} · ${group.fromName} → ${group.toName}</div><div class="text-[11px] opacity-75">共 ${group.count} 次行程 · 最近 ${latestTrip?.date ?? ""} · ${Math.round(latestTrip?.distanceKm ?? 0).toLocaleString("zh-CN")} km</div>`;
 
-    for (const seg of segments) {
-      const latlngs = seg.map(toLeafletLatLng);
-      const poly = L.polyline(latlngs, {
-        ...baseStyle,
-        opacity: selectedId && selectedId !== trip.id ? 0.2 : baseStyle.opacity,
+    for (const seg of group.baseSegments) {
+      const screenPts: ScreenPoint[] = seg.map((c) => {
+        const pt = map!.latLngToLayerPoint(toLeafletLatLng(c));
+        return { x: pt.x, y: pt.y };
+      });
+      const offsetPts = offsetScreenPolyline(screenPts, laneOffset);
+      offsetScreenSegments.push(offsetPts);
+
+      const latlngs = offsetPts.map((p) => map!.layerPointToLatLng(L.point(p.x, p.y)));
+
+      if (style.haloWeight > 0) {
+        const halo = L.polyline(latlngs, {
+          color: style.haloColor,
+          weight: style.haloWeight,
+          opacity: style.haloOpacity * dimFactor,
+          renderer: canvasRenderer,
+          interactive: false,
+          lineCap: "round",
+          lineJoin: "round",
+        }).addTo(routesGroup);
+        haloPolylines.push(halo);
+      }
+
+      const core = L.polyline(latlngs, {
+        color: style.color,
+        weight: style.coreWeight,
+        opacity: style.coreOpacity * dimFactor,
+        dashArray: group.type === "FLIGHT" ? "6 4" : undefined,
         renderer: canvasRenderer,
         interactive: true,
+        lineCap: "round",
+        lineJoin: "round",
       });
 
-      poly.bindTooltip(tooltipHtml, {
+      core.bindTooltip(tooltipHtml, {
         sticky: true,
         direction: "top",
         offset: [0, -8],
         className: "travel-tooltip",
       });
 
-      poly.on("mouseover", () => {
-        store.hoveredTripId.value = trip.id;
-        if (store.selectedTripId.value !== trip.id) {
-          for (const p of polylines) {
-            p.setStyle({ weight: (baseStyle.weight ?? 2) + 1.4, opacity: 1 });
+      core.on("mouseover", () => {
+        store.hoveredRouteKey.value = group.key;
+        if (!store.selectedTrip.value) {
+          for (const p of corePolylines) {
+            p.setStyle({ weight: style.coreWeight + 1.3, opacity: 1 });
           }
         }
       });
 
-      poly.on("mouseout", () => {
-        if (store.hoveredTripId.value === trip.id) {
-          store.hoveredTripId.value = null;
+      core.on("mouseout", () => {
+        if (store.hoveredRouteKey.value === group.key) {
+          store.hoveredRouteKey.value = null;
         }
-        const activeSelected = store.selectedTripId.value;
-        for (const p of polylines) {
+        const activeDim = store.selectedTrip.value ? 0.2 : 1;
+        for (const p of corePolylines) {
           p.setStyle({
-            weight: baseStyle.weight,
-            opacity: activeSelected && activeSelected !== trip.id ? 0.2 : baseStyle.opacity,
+            weight: style.coreWeight,
+            opacity: style.coreOpacity * activeDim,
           });
         }
       });
 
-      poly.on("click", (ev) => {
-        L.DomEvent.stopPropagation(ev);
-        store.selectTrip(trip.id);
-      });
+      core.addTo(routesGroup);
+      corePolylines.push(core);
 
-      poly.addTo(routesGroup);
-      polylines.push(poly);
+      if (style.filamentWeight > 0) {
+        const filament = L.polyline(latlngs, {
+          color: style.filamentColor,
+          weight: style.filamentWeight,
+          opacity: style.filamentOpacity * dimFactor,
+          renderer: canvasRenderer,
+          interactive: false,
+          lineCap: "round",
+          lineJoin: "round",
+        }).addTo(routesGroup);
+        filamentPolylines.push(filament);
+      }
+
+      // Directional chevron arrows along offset lane
+      const chevrons = computeArrowChevrons(offsetPts, style.coreWeight);
+      for (const chev of chevrons) {
+        const chevLatLngs = chev.map((p) => map!.layerPointToLatLng(L.point(p.x, p.y)));
+        const arrow = L.polyline(chevLatLngs, {
+          color: style.filamentWeight > 0 ? style.filamentColor : style.color,
+          weight: Math.max(1.5, Math.min(2.3, style.coreWeight * 0.58)),
+          opacity: Math.min(1, (style.coreOpacity + 0.1) * dimFactor),
+          renderer: canvasRenderer,
+          interactive: false,
+          lineCap: "round",
+          lineJoin: "round",
+        }).addTo(routesGroup);
+        arrowPolylines.push(arrow);
+      }
     }
 
-    routeEntries.push({ trip, polylines, baseStyle });
+    routeEntries.push({
+      group,
+      style,
+      haloPolylines,
+      corePolylines,
+      filamentPolylines,
+      arrowPolylines,
+      offsetScreenSegments,
+    });
   }
 
   for (const node of store.activeLocations.value) {
     if (!isValidLngLat(node.coord)) continue;
     const isAirport = node.kind === "airport";
-    const radius = Math.min(7.5, 3.6 + Math.sqrt(node.visitCount) * 0.9);
+    const radius = Math.min(7.2, 3.4 + Math.sqrt(node.visitCount) * 0.85);
     const fill = isAirport
       ? dark
-        ? "#38bdf8"
-        : "#0284c7"
+        ? "#38BDF8"
+        : "#007AFF"
       : dark
-        ? "#fb923c"
-        : "#ea580c";
+        ? "#FF9F0A"
+        : "#F97316";
 
     const marker = L.circleMarker(toLeafletLatLng(node.coord), {
       renderer: canvasRenderer,
       radius,
-      color: dark ? "#0f172a" : "#ffffff",
+      color: dark ? "#18181b" : "#ffffff",
       weight: 1.5,
       fillColor: fill,
-      fillOpacity: 0.95,
+      fillOpacity: 0.94,
     });
 
     marker.bindTooltip(
@@ -244,22 +356,32 @@ function renderSelection(): void {
 
   const selected = store.selectedTrip.value;
   const dark = store.isDark.value;
+  const dimFactor = selected ? 0.18 : 1;
 
-  // Update dimming on existing polylines without rebuilding routesLayer
   for (const entry of routeEntries) {
-    const isSel = selected?.id === entry.trip.id;
-    const targetOpacity = selected ? (isSel ? 0 : 0.18) : entry.baseStyle.opacity;
-    for (const poly of entry.polylines) {
+    for (const poly of entry.haloPolylines) {
+      poly.setStyle({ opacity: entry.style.haloOpacity * dimFactor });
+    }
+    for (const poly of entry.corePolylines) {
       poly.setStyle({
-        weight: entry.baseStyle.weight,
-        opacity: targetOpacity,
+        weight: entry.style.coreWeight,
+        opacity: entry.style.coreOpacity * dimFactor,
+      });
+    }
+    for (const poly of entry.filamentPolylines) {
+      poly.setStyle({ opacity: entry.style.filamentOpacity * dimFactor });
+    }
+    for (const poly of entry.arrowPolylines) {
+      poly.setStyle({
+        opacity: Math.min(1, (entry.style.coreOpacity + 0.1) * dimFactor),
       });
     }
   }
 
   if (!selected) return;
 
-  const baseStyle = getRouteStyle(selected.type, dark);
+  const palette = getRoutePalette(selected.type, dark);
+  const laneOffset = getLaneOffsetPx(selected.type);
   const segments =
     selected.type === "FLIGHT"
       ? greatCircleArc(selected.fromCoord, selected.toCoord)
@@ -268,25 +390,50 @@ function renderSelection(): void {
         : [[selected.fromCoord, selected.toCoord]];
 
   for (const seg of segments) {
-    const latlngs = seg.map(toLeafletLatLng);
+    const screenPts: ScreenPoint[] = seg.map((c) => {
+      const pt = map!.latLngToLayerPoint(toLeafletLatLng(c));
+      return { x: pt.x, y: pt.y };
+    });
+    const offsetPts = offsetScreenPolyline(screenPts, laneOffset);
+    const latlngs = offsetPts.map((p) => map!.layerPointToLatLng(L.point(p.x, p.y)));
+
     // Soft glow underlay
     L.polyline(latlngs, {
-      color: baseStyle.color,
-      weight: 8,
-      opacity: dark ? 0.28 : 0.22,
+      color: palette.halo,
+      weight: 10,
+      opacity: dark ? 0.34 : 0.25,
       renderer: canvasRenderer,
       interactive: false,
+      lineCap: "round",
+      lineJoin: "round",
     }).addTo(selectionGroup);
 
     // Crisp foreground highlight
     L.polyline(latlngs, {
-      color: baseStyle.color,
-      weight: 4,
+      color: palette.hot,
+      weight: 4.2,
       opacity: 1,
       dashArray: selected.type === "FLIGHT" ? "7 5" : undefined,
       renderer: canvasRenderer,
       interactive: false,
+      lineCap: "round",
+      lineJoin: "round",
     }).addTo(selectionGroup);
+
+    // Bright directional arrows
+    const chevrons = computeArrowChevrons(offsetPts, 4.5);
+    for (const chev of chevrons) {
+      const chevLatLngs = chev.map((p) => map!.layerPointToLatLng(L.point(p.x, p.y)));
+      L.polyline(chevLatLngs, {
+        color: palette.filament,
+        weight: 2.2,
+        opacity: 0.95,
+        renderer: canvasRenderer,
+        interactive: false,
+        lineCap: "round",
+        lineJoin: "round",
+      }).addTo(selectionGroup);
+    }
   }
 
   if (selected.type !== "FLIGHT" && selected.stops && selected.stops.length > 0) {
@@ -295,10 +442,10 @@ function renderSelection(): void {
       const isEndpoint = idx === 0 || idx === selected.stops!.length - 1;
       const marker = L.circleMarker(toLeafletLatLng(stop.coord), {
         renderer: canvasRenderer!,
-        radius: isEndpoint ? 6.5 : 4.2,
-        color: isEndpoint ? (dark ? "#ffffff" : "#0f172a") : (baseStyle.color as string),
+        radius: isEndpoint ? 6.5 : 4,
+        color: isEndpoint ? (dark ? "#ffffff" : "#18181b") : palette.hot,
         weight: isEndpoint ? 2.2 : 2,
-        fillColor: isEndpoint ? (baseStyle.color as string) : (dark ? "#0f172a" : "#ffffff"),
+        fillColor: isEndpoint ? palette.hot : dark ? "#18181b" : "#ffffff",
         fillOpacity: 1,
       });
 
@@ -315,7 +462,6 @@ function renderSelection(): void {
       marker.addTo(selectionGroup!);
     });
   } else {
-    // Flight endpoints highlight
     for (const [coord, label] of [
       [selected.fromCoord, selected.fromName],
       [selected.toCoord, selected.toName],
@@ -324,9 +470,9 @@ function renderSelection(): void {
       L.circleMarker(toLeafletLatLng(coord), {
         renderer: canvasRenderer,
         radius: 6.5,
-        color: dark ? "#ffffff" : "#0f172a",
+        color: dark ? "#ffffff" : "#18181b",
         weight: 2.2,
-        fillColor: baseStyle.color,
+        fillColor: palette.hot,
         fillOpacity: 1,
       })
         .bindTooltip(`<div class="font-semibold">${label}</div>`, {
@@ -341,16 +487,78 @@ function renderSelection(): void {
   const bounds = tripBounds(selected);
   if (bounds && bounds.isValid()) {
     const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
-    const mobileBottomPad = typeof window !== "undefined" ? Math.round(window.innerHeight * 0.48) : 260;
+    const mobileBottomPad =
+      typeof window !== "undefined" ? Math.round(window.innerHeight * 0.46) : 250;
     map.fitBounds(bounds, {
-      paddingTopLeft: isMobile ? [28, 112] : [60, 84],
-      paddingBottomRight: isMobile
-        ? [28, mobileBottomPad]
-        : [store.isDrawerOpen.value ? 380 : 60, 180],
+      paddingTopLeft: isMobile ? [28, 92] : [376, 80],
+      paddingBottomRight: isMobile ? [28, mobileBottomPad] : [64, 96],
       maxZoom: 11,
       animate: true,
       duration: 0.45,
     });
+  }
+}
+
+function handleMapClick(ev: L.LeafletMouseEvent): void {
+  if (!map) return;
+
+  const isCoarsePointer =
+    typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
+  const thresholdPx = isCoarsePointer ? 20 : 14;
+  const clickPt: ScreenPoint = { x: ev.layerPoint.x, y: ev.layerPoint.y };
+
+  const matchedEntries: Array<{ entry: RenderedRouteEntry; dist: number }> = [];
+  for (const entry of routeEntries) {
+    let bestDist = Infinity;
+    for (const seg of entry.offsetScreenSegments) {
+      const d = pointToPolylineDistPx(clickPt, seg);
+      if (d < bestDist) bestDist = d;
+    }
+    if (bestDist <= thresholdPx) {
+      matchedEntries.push({ entry, dist: bestDist });
+    }
+  }
+
+  if (matchedEntries.length === 0) {
+    closePopover();
+    if (store.selectedTripId.value) {
+      store.selectTrip(null);
+    }
+    return;
+  }
+
+  // Sort matched entries by proximity first, then trip frequency
+  matchedEntries.sort((a, b) => a.dist - b.dist || b.entry.group.count - a.entry.group.count);
+
+  const uniqueTripsMap = new Map<string, TripItem>();
+  for (const { entry } of matchedEntries) {
+    for (const trip of entry.group.trips) {
+      if (!uniqueTripsMap.has(trip.id)) {
+        uniqueTripsMap.set(trip.id, trip);
+      }
+    }
+  }
+
+  const matchedTrips = Array.from(uniqueTripsMap.values()).sort((a, b) => {
+    const cmp = b.date.localeCompare(a.date);
+    if (cmp !== 0) return cmp;
+    return (b.departTime ?? "").localeCompare(a.departTime ?? "");
+  });
+
+  if (matchedTrips.length === 1) {
+    closePopover();
+    store.selectTrip(matchedTrips[0].id);
+    return;
+  }
+
+  popoverModeFilter.value = "ALL";
+  popoverTrips.value = matchedTrips;
+  popoverAnchor.value = { x: ev.containerPoint.x, y: ev.containerPoint.y };
+}
+
+function handleKeydown(ev: KeyboardEvent): void {
+  if (ev.key === "Escape" && isPopoverOpen.value) {
+    closePopover();
   }
 }
 
@@ -383,14 +591,18 @@ onMounted(() => {
   renderRoutesAndHubs();
   renderSelection();
 
-  map.on("click", () => {
-    if (store.selectedTripId.value) {
-      store.selectTrip(null);
-    }
+  map.on("click", handleMapClick);
+  map.on("zoomstart", closePopover);
+  map.on("zoomend", () => {
+    renderRoutesAndHubs();
+    renderSelection();
   });
+
+  window.addEventListener("keydown", handleKeydown);
 });
 
 onUnmounted(() => {
+  window.removeEventListener("keydown", handleKeydown);
   map?.remove();
   map = null;
 });
@@ -406,6 +618,7 @@ watch(store.showRailOverlay, () => {
 });
 
 watch([store.filteredTrips, store.activeLocations], () => {
+  closePopover();
   renderRoutesAndHubs();
   renderSelection();
 });
@@ -424,18 +637,118 @@ watch(store.focusedStopCoord, (coord) => {
   <div class="relative w-full h-full">
     <div ref="mapEl" class="w-full h-full z-0"></div>
 
+    <!-- Click-anchored corridor trip picker popover -->
+    <Transition name="popover-pop">
+      <div
+        v-if="isPopoverOpen"
+        class="fixed z-[480] apple-glass-elevated rounded-2xl overflow-hidden text-zinc-900 dark:text-zinc-100"
+        :style="popoverPositionStyle"
+        role="dialog"
+        aria-label="附近线路行程"
+      >
+        <div class="px-3.5 py-2.5 border-b apple-divider flex items-center justify-between gap-2">
+          <div class="min-w-0">
+            <div class="text-xs font-semibold tracking-tight truncate">
+              经过此处的行程
+            </div>
+            <div class="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
+              共 {{ popoverTrips.length }} 次记录 · 点选查看详情
+            </div>
+          </div>
+          <button
+            type="button"
+            title="关闭"
+            class="apple-press p-1 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
+            @click="closePopover"
+          >
+            <X class="w-3.5 h-3.5" />
+          </button>
+        </div>
+
+        <!-- Mode filter pills when multiple types share this corridor -->
+        <div
+          v-if="popoverAvailableTypes.length > 1"
+          class="px-3 py-1.5 border-b apple-divider flex items-center gap-1 overflow-x-auto no-scrollbar"
+        >
+          <button
+            type="button"
+            class="apple-press px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors"
+            :class="
+              popoverModeFilter === 'ALL'
+                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                : 'text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10'
+            "
+            @click="popoverModeFilter = 'ALL'"
+          >
+            全部 ({{ popoverTrips.length }})
+          </button>
+          <button
+            v-for="t in popoverAvailableTypes"
+            :key="t"
+            type="button"
+            class="apple-press inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors whitespace-nowrap"
+            :class="
+              popoverModeFilter === t
+                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
+                : 'text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10'
+            "
+            @click="popoverModeFilter = t"
+          >
+            <span
+              class="w-1.5 h-1.5 rounded-full shrink-0"
+              :style="{ backgroundColor: typeDotColor(t) }"
+            />
+            {{ typeLabel(t) }}
+          </button>
+        </div>
+
+        <div class="max-h-60 overflow-y-auto thin-scroll divide-y apple-divider">
+          <button
+            v-for="t in visiblePopoverTrips"
+            :key="t.id"
+            type="button"
+            class="apple-press w-full text-left px-3.5 py-2 hover:bg-black/[0.035] dark:hover:bg-white/[0.06] transition-colors flex items-center justify-between gap-2.5"
+            @click="pickPopoverTrip(t)"
+          >
+            <div class="min-w-0 flex-1">
+              <div class="flex items-center gap-1.5">
+                <span
+                  class="w-2 h-2 rounded-full shrink-0"
+                  :style="{ backgroundColor: typeDotColor(t.type) }"
+                />
+                <span class="text-xs font-semibold tabular-nums truncate">
+                  {{ t.code }}
+                </span>
+                <span class="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                  {{ t.fromName }} → {{ t.toName }}
+                </span>
+              </div>
+              <div class="mt-0.5 pl-3.5 text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums truncate">
+                {{ t.date }}<span v-if="t.departTime" class="ml-1">{{ t.departTime }}</span>
+                <span class="mx-1">·</span>
+                {{ formatDistance(t.distanceKm) }} km
+              </div>
+            </div>
+            <span
+              v-if="t.price !== undefined"
+              class="text-[11px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300 shrink-0"
+            >
+              ¥{{ t.price.toFixed(0) }}
+            </span>
+          </button>
+        </div>
+      </div>
+    </Transition>
+
     <!-- Bottom-right compact zoom & reset controls -->
     <div
-      class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] md:bottom-6 z-[450] flex flex-col gap-1.5 rounded-xl bg-white/88 dark:bg-slate-900/88 backdrop-blur-md border border-slate-200/80 dark:border-slate-700/70 shadow-lg p-1.5 transition-all duration-200"
-      :class="[
-        store.isDrawerOpen.value ? 'right-3 md:right-[21.75rem]' : 'right-3 md:right-4',
-        store.isDrawerOpen.value || store.selectedTrip.value ? 'hidden md:flex' : 'flex',
-      ]"
+      class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] md:bottom-5 right-3 md:right-4 z-[450] flex-col gap-0.5 rounded-2xl apple-glass p-1 transition-opacity duration-200"
+      :class="store.isMobileSheetOpen.value || store.selectedTrip.value ? 'hidden md:flex' : 'flex'"
     >
       <button
         type="button"
         title="放大"
-        class="w-8 h-8 flex items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
         @click="map?.zoomIn()"
       >
         <Plus class="w-4 h-4" />
@@ -443,20 +756,43 @@ watch(store.focusedStopCoord, (coord) => {
       <button
         type="button"
         title="缩小"
-        class="w-8 h-8 flex items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
         @click="map?.zoomOut()"
       >
         <Minus class="w-4 h-4" />
       </button>
-      <div class="h-px bg-slate-200 dark:bg-slate-700 mx-1"></div>
+      <div class="h-px bg-black/10 dark:bg-white/10 mx-1.5 my-0.5"></div>
       <button
         type="button"
         title="缩放至全部足迹"
-        class="w-8 h-8 flex items-center justify-center rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
         @click="fitAllTrips(true)"
       >
-        <Maximize2 class="w-4 h-4" />
+        <Maximize2 class="w-3.5 h-3.5" />
       </button>
     </div>
   </div>
 </template>
+
+<style scoped>
+.popover-pop-enter-active,
+.popover-pop-leave-active {
+  transition: opacity 150ms ease-out, transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.popover-pop-enter-from,
+.popover-pop-leave-to {
+  opacity: 0;
+  transform: scale(0.94) translateY(4px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .popover-pop-enter-active,
+  .popover-pop-leave-active {
+    transition: opacity 140ms ease;
+  }
+  .popover-pop-enter-from,
+  .popover-pop-leave-to {
+    transform: none;
+  }
+}
+</style>

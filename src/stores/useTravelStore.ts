@@ -31,10 +31,11 @@ const yearFilter = ref<"ALL" | number>("ALL");
 const searchQuery = ref<string>("");
 
 const selectedTripId = ref<string | null>(null);
-const hoveredTripId = ref<string | null>(null);
+const hoveredRouteKey = ref<string | null>(null);
 const focusedStopCoord = ref<LngLat | null>(null);
 
-const isDrawerOpen = ref<boolean>(false);
+const isPanelCollapsed = ref<boolean>(false);
+const isMobileSheetOpen = ref<boolean>(false);
 const basemapMode = ref<BasemapMode>("auto");
 const showRailOverlay = ref<boolean>(false);
 const isDark = ref<boolean>(getInitialDark());
@@ -57,7 +58,17 @@ if (typeof document !== "undefined") {
 const availableYears = computed<number[]>(() => {
   const set = new Set<number>();
   for (const t of trips.value) set.add(t.year);
-  return Array.from(set).sort((a, b) => b - a);
+  return Array.from(set).sort((a, b) => a - b);
+});
+
+const yearTripCounts = computed<Record<number, number>>(() => {
+  const counts: Record<number, number> = {};
+  for (const t of trips.value) {
+    if (transportFilter.value === "FLIGHT" && t.type !== "FLIGHT") continue;
+    if (transportFilter.value === "RAIL" && t.type === "FLIGHT") continue;
+    counts[t.year] = (counts[t.year] ?? 0) + 1;
+  }
+  return counts;
 });
 
 const filteredTrips = computed<TripItem[]>(() => {
@@ -67,7 +78,8 @@ const filteredTrips = computed<TripItem[]>(() => {
     if (transportFilter.value === "RAIL" && t.type === "FLIGHT") return false;
     if (yearFilter.value !== "ALL" && t.year !== yearFilter.value) return false;
     if (q) {
-      const hay = `${t.code} ${t.fromId} ${t.fromName} ${t.toId} ${t.toName} ${t.model ?? ""} ${t.seat ?? ""} ${t.notes}`.toLowerCase();
+      const hay =
+        `${t.code} ${t.fromId} ${t.fromName} ${t.toId} ${t.toName} ${t.model ?? ""} ${t.seat ?? ""} ${t.notes}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -129,6 +141,9 @@ async function fetchData(force = false): Promise<void> {
 function selectTrip(id: string | null): void {
   selectedTripId.value = id;
   focusedStopCoord.value = null;
+  if (id) {
+    isPanelCollapsed.value = false;
+  }
 }
 
 function focusStop(coord: LngLat): void {
@@ -147,8 +162,12 @@ function toggleRailOverlay(): void {
   showRailOverlay.value = !showRailOverlay.value;
 }
 
-function toggleDrawer(): void {
-  isDrawerOpen.value = !isDrawerOpen.value;
+function togglePanelCollapsed(): void {
+  isPanelCollapsed.value = !isPanelCollapsed.value;
+}
+
+function toggleMobileSheet(): void {
+  isMobileSheetOpen.value = !isMobileSheetOpen.value;
 }
 
 export function useTravelStore() {
@@ -162,13 +181,15 @@ export function useTravelStore() {
     yearFilter,
     searchQuery,
     selectedTripId,
-    hoveredTripId,
+    hoveredRouteKey,
     focusedStopCoord,
-    isDrawerOpen,
+    isPanelCollapsed,
+    isMobileSheetOpen,
     basemapMode,
     showRailOverlay,
     isDark,
     availableYears,
+    yearTripCounts,
     filteredTrips,
     selectedTrip,
     filteredStats,
@@ -179,6 +200,7 @@ export function useTravelStore() {
     toggleTheme,
     toggleBasemap,
     toggleRailOverlay,
-    toggleDrawer,
+    togglePanelCollapsed,
+    toggleMobileSheet,
   };
 }
