@@ -34,8 +34,7 @@ const selectedTripId = ref<string | null>(null);
 const hoveredRouteKey = ref<string | null>(null);
 const focusedStopCoord = ref<LngLat | null>(null);
 
-const isPanelCollapsed = ref<boolean>(false);
-const isMobileSheetOpen = ref<boolean>(false);
+const isTripListOpen = ref<boolean>(false);
 const basemapMode = ref<BasemapMode>("auto");
 const showRailOverlay = ref<boolean>(false);
 const isDark = ref<boolean>(getInitialDark());
@@ -141,9 +140,6 @@ async function fetchData(force = false): Promise<void> {
 function selectTrip(id: string | null): void {
   selectedTripId.value = id;
   focusedStopCoord.value = null;
-  if (id) {
-    isPanelCollapsed.value = false;
-  }
 }
 
 function focusStop(coord: LngLat): void {
@@ -162,12 +158,8 @@ function toggleRailOverlay(): void {
   showRailOverlay.value = !showRailOverlay.value;
 }
 
-function togglePanelCollapsed(): void {
-  isPanelCollapsed.value = !isPanelCollapsed.value;
-}
-
-function toggleMobileSheet(): void {
-  isMobileSheetOpen.value = !isMobileSheetOpen.value;
+function toggleTripList(): void {
+  isTripListOpen.value = !isTripListOpen.value;
 }
 
 export function useTravelStore() {
@@ -183,8 +175,7 @@ export function useTravelStore() {
     selectedTripId,
     hoveredRouteKey,
     focusedStopCoord,
-    isPanelCollapsed,
-    isMobileSheetOpen,
+    isTripListOpen,
     basemapMode,
     showRailOverlay,
     isDark,
@@ -200,7 +191,6 @@ export function useTravelStore() {
     toggleTheme,
     toggleBasemap,
     toggleRailOverlay,
-    togglePanelCollapsed,
-    toggleMobileSheet,
+    toggleTripList,
   };
 }

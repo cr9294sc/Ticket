@@ -19,7 +19,6 @@ const maxYearCount = computed(() => {
   return Math.max(1, ...counts);
 });
 
-// Direct 1:1 pointer scrubbing state
 const isDragging = ref(false);
 const dragFraction = ref<number | null>(null);
 
@@ -94,12 +93,13 @@ function stepYear(delta: number): void {
   <nav
     v-if="slots.length > 1"
     aria-label="年份时间轴"
-    class="fixed z-[445] bottom-[max(0.85rem,env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 md:left-[calc(50%+172px)] max-w-[calc(100vw-1.5rem)] md:max-w-[calc(100vw-440px)] transition-opacity duration-200"
-    :class="
-      store.isMobileSheetOpen.value || store.selectedTrip.value
+    class="fixed z-[445] bottom-[max(0.85rem,env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 max-w-[calc(100vw-1.5rem)] transition-all duration-200"
+    :class="[
+      store.selectedTrip.value ? 'md:left-[calc(50%+168px)] xl:left-1/2' : 'md:left-1/2',
+      store.isTripListOpen.value || store.selectedTrip.value
         ? 'opacity-0 pointer-events-none md:opacity-100 md:pointer-events-auto'
-        : 'opacity-100 pointer-events-auto'
-    "
+        : 'opacity-100 pointer-events-auto',
+    ]"
   >
     <div
       ref="trackEl"
@@ -114,10 +114,9 @@ function stepYear(delta: number): void {
       @keydown.left.prevent="stepYear(-1)"
       @keydown.right.prevent="stepYear(1)"
     >
-      <!-- Sliding pill thumb -->
       <span
         aria-hidden="true"
-        class="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-full bg-white dark:bg-zinc-700/95 shadow-sm"
+        class="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-full bg-white/95 dark:bg-zinc-600/90 shadow-sm"
         :class="isDragging ? '' : 'apple-spring'"
         :style="{
           width: `calc((100% - 6px) / ${slots.length})`,
@@ -135,22 +134,21 @@ function stepYear(delta: number): void {
         class="relative z-10 px-2.5 sm:px-3.5 py-1 rounded-full flex flex-col items-center justify-center min-w-[44px] sm:min-w-[54px] transition-colors"
         :class="
           store.yearFilter.value === slot
-            ? 'text-zinc-900 dark:text-white font-semibold'
-            : 'text-zinc-500 dark:text-zinc-400 hover:text-zinc-800 dark:hover:text-zinc-200'
+            ? 'text-zinc-950 dark:text-white font-semibold'
+            : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
         "
         @click.stop="store.yearFilter.value = slot"
       >
         <span class="text-[11px] sm:text-xs leading-none tabular-nums whitespace-nowrap">
           {{ slot === "ALL" ? "全部" : slot }}
         </span>
-        <!-- Subtle frequency bar underneath each year -->
         <span
           v-if="slot !== 'ALL'"
           class="mt-1 w-3 rounded-full transition-all"
           :class="
             store.yearFilter.value === slot
               ? 'bg-[#007AFF] dark:bg-[#38BDF8]'
-              : 'bg-zinc-400/45 dark:bg-zinc-500/50'
+              : 'bg-zinc-500/45 dark:bg-zinc-400/50'
           "
           :style="{ height: `${Math.max(2, Math.round(barHeightPx(slot) * 0.45))}px` }"
         />

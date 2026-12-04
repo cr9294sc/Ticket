@@ -179,8 +179,10 @@ function fitAllTrips(animate = true): void {
   }
   const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
   map.fitBounds(bounds, {
-    paddingTopLeft: isMobile ? [24, 92] : [368, 72],
-    paddingBottomRight: isMobile ? [24, 150] : [48, 86],
+    paddingTopLeft: isMobile ? [24, 96] : [320, 72],
+    paddingBottomRight: isMobile
+      ? [24, 150]
+      : [store.isTripListOpen.value ? 344 : 52, 86],
     maxZoom: 7,
     animate,
   });
@@ -490,8 +492,10 @@ function renderSelection(): void {
     const mobileBottomPad =
       typeof window !== "undefined" ? Math.round(window.innerHeight * 0.46) : 250;
     map.fitBounds(bounds, {
-      paddingTopLeft: isMobile ? [28, 92] : [376, 80],
-      paddingBottomRight: isMobile ? [28, mobileBottomPad] : [64, 96],
+      paddingTopLeft: isMobile ? [28, 96] : [320, 80],
+      paddingBottomRight: isMobile
+        ? [28, mobileBottomPad]
+        : [store.isTripListOpen.value ? 344 : 64, 108],
       maxZoom: 11,
       animate: true,
       duration: 0.45,
@@ -743,7 +747,7 @@ watch(store.focusedStopCoord, (coord) => {
     <!-- Bottom-right compact zoom & reset controls -->
     <div
       class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] md:bottom-5 right-3 md:right-4 z-[450] flex-col gap-0.5 rounded-2xl apple-glass p-1 transition-opacity duration-200"
-      :class="store.isMobileSheetOpen.value || store.selectedTrip.value ? 'hidden md:flex' : 'flex'"
+      :class="store.isTripListOpen.value || store.selectedTrip.value ? 'hidden md:flex' : 'flex'"
     >
       <button
         type="button"
