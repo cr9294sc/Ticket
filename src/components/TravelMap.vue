@@ -3,11 +3,13 @@ import { computed, onMounted, onUnmounted, ref, watch } from "vue";
 import L from "leaflet";
 import { Maximize2, Minus, Plus, X } from "lucide-vue-next";
 import { useTravelStore } from "@/stores/useTravelStore";
+import { useSheetDismiss } from "@/composables/useSheetDismiss";
 import { formatDistance, greatCircleArc, isValidLngLat, toLeafletLatLng } from "@/core/geo";
 import {
   computeArrowChevrons,
   getHeatRouteStyle,
   getLaneOffsetPx,
+  getRouteDashArray,
   getRoutePalette,
   groupDirectedRoutes,
   offsetScreenPolyline,
@@ -43,12 +45,20 @@ interface RenderedRouteEntry {
 const routeEntries: RenderedRouteEntry[] = [];
 let hasFittedInitial = false;
 
-// Corridor click popover state
+// Corridor click popover (desktop) / sheet (mobile) state
 const popoverTrips = ref<TripItem[]>([]);
 const popoverAnchor = ref<{ x: number; y: number } | null>(null);
 const popoverModeFilter = ref<"ALL" | TripType>("ALL");
+const isDesktop = ref(typeof window !== "undefined" ? window.innerWidth >= 768 : true);
 
 const isPopoverOpen = computed(() => popoverTrips.value.length > 0 && popoverAnchor.value !== null);
+
+const {
+  sheetStyle: pickerSheetStyle,
+  onTouchStart: onPickerTouchStart,
+  onTouchMove: onPickerTouchMove,
+  onTouchEnd: onPickerTouchEnd,
+} = useSheetDismiss(closePopover);
 
 const popoverAvailableTypes = computed<TripType[]>(() => {
   const seen = new Set<TripType>();
@@ -85,6 +95,13 @@ const popoverPositionStyle = computed<Record<string, string>>(() => {
     top: `${Math.round(top)}px`,
     width: `${panelW}px`,
   };
+});
+
+const pickerContainerStyle = computed<Record<string, string>>(() => {
+  if (!isDesktop.value) {
+    return pickerSheetStyle.value;
+  }
+  return popoverPositionStyle.value;
 });
 
 function closePopover(): void {
@@ -238,7 +255,7 @@ function renderRoutesAndHubs(): void {
         color: style.color,
         weight: style.coreWeight,
         opacity: style.coreOpacity * dimFactor,
-        dashArray: group.type === "FLIGHT" ? "6 4" : undefined,
+        dashArray: getRouteDashArray(group.type),
         renderer: canvasRenderer,
         interactive: true,
         lineCap: "round",
@@ -415,7 +432,7 @@ function renderSelection(): void {
       color: palette.hot,
       weight: 4.2,
       opacity: 1,
-      dashArray: selected.type === "FLIGHT" ? "7 5" : undefined,
+      dashArray: getRouteDashArray(selected.type),
       renderer: canvasRenderer,
       interactive: false,
       lineCap: "round",
@@ -457,8 +474,9 @@ function renderSelection(): void {
           : idx === selected.stops!.length - 1
             ? `终到 ${stop.arr}`
             : `${stop.arr || "-"} / ${stop.dep || "-"}`;
+      const stationLabel = stop.name.endsWith("站") ? stop.name : `${stop.name}站`;
       marker.bindTooltip(
-        `<div class="font-semibold">${stop.name}站</div><div class="text-[11px] opacity-75">${timeStr}${stop.km ? ` · ${stop.km} km` : ""}</div>`,
+        `<div class="font-semibold">${stationLabel}</div><div class="text-[11px] opacity-75">${timeStr}${stop.km ? ` · ${stop.km} km` : ""}</div>`,
         { direction: "top", offset: [0, -6], className: "travel-tooltip" }
       );
       marker.addTo(selectionGroup!);
@@ -561,8 +579,19 @@ function handleMapClick(ev: L.LeafletMouseEvent): void {
 }
 
 function handleKeydown(ev: KeyboardEvent): void {
-  if (ev.key === "Escape" && isPopoverOpen.value) {
+  if (ev.key !== "Escape") return;
+  if (isPopoverOpen.value) {
     closePopover();
+  } else if (store.selectedTripId.value) {
+    store.selectTrip(null);
+  } else if (store.isTripListOpen.value) {
+    store.isTripListOpen.value = false;
+  }
+}
+
+function handleResize(): void {
+  if (typeof window !== "undefined") {
+    isDesktop.value = window.innerWidth >= 768;
   }
 }
 
@@ -572,6 +601,7 @@ onMounted(() => {
   map = L.map(mapEl.value, {
     preferCanvas: true,
     zoomControl: false,
+    attributionControl: false,
     worldCopyJump: true,
     minZoom: 2,
     maxZoom: 18,
@@ -582,6 +612,8 @@ onMounted(() => {
     center: [35.0, 105.0],
     zoom: 4,
   });
+
+  L.control.attribution({ position: "bottomright", prefix: false }).addTo(map);
 
   const isCoarsePointer =
     typeof window !== "undefined" && window.matchMedia?.("(pointer: coarse)").matches;
@@ -603,10 +635,12 @@ onMounted(() => {
   });
 
   window.addEventListener("keydown", handleKeydown);
+  window.addEventListener("resize", handleResize);
 });
 
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
+  window.removeEventListener("resize", handleResize);
   map?.remove();
   map = null;
 });
@@ -641,46 +675,73 @@ watch(store.focusedStopCoord, (coord) => {
   <div class="relative w-full h-full">
     <div ref="mapEl" class="w-full h-full z-0"></div>
 
-    <!-- Click-anchored corridor trip picker popover -->
+    <!-- Mobile backdrop scrim for corridor sheet -->
+    <div
+      v-if="isPopoverOpen"
+      class="fixed inset-0 z-[475] bg-black/25 backdrop-blur-[1px] md:hidden"
+      @click="closePopover"
+    />
+
+    <!-- Corridor trip picker: bottom sheet on compact screens, anchored popover on desktop -->
     <Transition name="popover-pop">
       <div
         v-if="isPopoverOpen"
-        class="fixed z-[480] apple-glass-elevated rounded-2xl overflow-hidden text-zinc-900 dark:text-zinc-100"
-        :style="popoverPositionStyle"
+        class="fixed inset-x-0 bottom-0 max-h-[58dvh] rounded-t-[26px] pb-[env(safe-area-inset-bottom)] md:inset-x-auto md:bottom-auto md:max-h-none md:rounded-[24px] md:pb-0 z-[480] apple-glass-elevated overflow-hidden text-zinc-950 dark:text-zinc-50 flex flex-col"
+        :style="pickerContainerStyle"
         role="dialog"
         aria-label="附近线路行程"
       >
-        <div class="px-3.5 py-2.5 border-b apple-divider flex items-center justify-between gap-2">
-          <div class="min-w-0">
-            <div class="text-xs font-semibold tracking-tight truncate">
-              经过此处的行程
-            </div>
-            <div class="text-[11px] text-zinc-500 dark:text-zinc-400 tabular-nums">
-              共 {{ popoverTrips.length }} 次记录 · 点选查看详情
-            </div>
+        <div
+          class="shrink-0"
+          @touchstart.passive="onPickerTouchStart"
+          @touchmove.passive="onPickerTouchMove"
+          @touchend="onPickerTouchEnd"
+          @touchcancel="onPickerTouchEnd"
+        >
+          <div class="md:hidden flex justify-center pt-2 pb-0.5">
+            <button
+              type="button"
+              aria-label="关闭附近线路行程"
+              class="px-6 py-1.5 -my-1 rounded-full flex items-center justify-center"
+              @click="closePopover"
+            >
+              <span class="w-9 h-1 rounded-full bg-zinc-400/70 dark:bg-zinc-500/70" />
+            </button>
           </div>
-          <button
-            type="button"
-            title="关闭"
-            class="apple-press p-1 rounded-full text-zinc-400 hover:text-zinc-700 dark:hover:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
-            @click="closePopover"
-          >
-            <X class="w-3.5 h-3.5" />
-          </button>
+
+          <div class="px-3.5 py-2.5 border-b apple-divider flex items-center justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-xs font-semibold tracking-tight truncate">
+                经过此处的行程
+              </div>
+              <div class="text-[11px] text-zinc-600 dark:text-zinc-300 tabular-nums">
+                共 {{ popoverTrips.length }} 次记录 · 点选查看详情
+              </div>
+            </div>
+            <button
+              type="button"
+              title="关闭"
+              aria-label="关闭附近线路行程"
+              class="apple-press p-1.5 -mr-1 rounded-full text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
+              @click="closePopover"
+            >
+              <X class="w-4 h-4" :stroke-width="1.75" />
+            </button>
+          </div>
         </div>
 
         <!-- Mode filter pills when multiple types share this corridor -->
         <div
           v-if="popoverAvailableTypes.length > 1"
-          class="px-3 py-1.5 border-b apple-divider flex items-center gap-1 overflow-x-auto no-scrollbar"
+          class="px-3 py-1.5 border-b apple-divider flex items-center gap-1 overflow-x-auto no-scrollbar shrink-0"
         >
           <button
             type="button"
-            class="apple-press px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors"
+            class="apple-press px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors"
             :class="
               popoverModeFilter === 'ALL'
-                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                : 'text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10'
+                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 font-semibold'
+                : 'text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10'
             "
             @click="popoverModeFilter = 'ALL'"
           >
@@ -690,11 +751,11 @@ watch(store.focusedStopCoord, (coord) => {
             v-for="t in popoverAvailableTypes"
             :key="t"
             type="button"
-            class="apple-press inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium transition-colors whitespace-nowrap"
+            class="apple-press inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-medium transition-colors whitespace-nowrap"
             :class="
               popoverModeFilter === t
-                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-900'
-                : 'text-zinc-600 dark:text-zinc-300 hover:bg-black/5 dark:hover:bg-white/10'
+                ? 'bg-zinc-900 text-white dark:bg-zinc-100 dark:text-zinc-950 font-semibold'
+                : 'text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10'
             "
             @click="popoverModeFilter = t"
           >
@@ -711,7 +772,7 @@ watch(store.focusedStopCoord, (coord) => {
             v-for="t in visiblePopoverTrips"
             :key="t.id"
             type="button"
-            class="apple-press w-full text-left px-3.5 py-2 hover:bg-black/[0.035] dark:hover:bg-white/[0.06] transition-colors flex items-center justify-between gap-2.5"
+            class="apple-press w-full text-left px-3.5 py-2.5 hover:bg-black/[0.035] dark:hover:bg-white/[0.06] transition-colors flex items-center justify-between gap-2.5"
             @click="pickPopoverTrip(t)"
           >
             <div class="min-w-0 flex-1">
@@ -723,11 +784,11 @@ watch(store.focusedStopCoord, (coord) => {
                 <span class="text-xs font-semibold tabular-nums truncate">
                   {{ t.code }}
                 </span>
-                <span class="text-[11px] text-zinc-500 dark:text-zinc-400 truncate">
+                <span class="text-[11px] text-zinc-600 dark:text-zinc-300 truncate">
                   {{ t.fromName }} → {{ t.toName }}
                 </span>
               </div>
-              <div class="mt-0.5 pl-3.5 text-[11px] text-zinc-400 dark:text-zinc-500 tabular-nums truncate">
+              <div class="mt-0.5 pl-3.5 text-[11px] text-zinc-600 dark:text-zinc-300 tabular-nums truncate">
                 {{ t.date }}<span v-if="t.departTime" class="ml-1">{{ t.departTime }}</span>
                 <span class="mx-1">·</span>
                 {{ formatDistance(t.distanceKm) }} km
@@ -735,7 +796,7 @@ watch(store.focusedStopCoord, (coord) => {
             </div>
             <span
               v-if="t.price !== undefined"
-              class="text-[11px] font-medium tabular-nums text-zinc-600 dark:text-zinc-300 shrink-0"
+              class="text-[11px] font-medium tabular-nums text-zinc-700 dark:text-zinc-200 shrink-0"
             >
               ¥{{ t.price.toFixed(0) }}
             </span>
@@ -744,35 +805,38 @@ watch(store.focusedStopCoord, (coord) => {
       </div>
     </Transition>
 
-    <!-- Bottom-right compact zoom & reset controls -->
+    <!-- Bottom-right compact zoom & reset controls (elevated above map attribution strip) -->
     <div
-      class="fixed bottom-[max(1rem,env(safe-area-inset-bottom))] md:bottom-5 right-3 md:right-4 z-[450] flex-col gap-0.5 rounded-2xl apple-glass p-1 transition-opacity duration-200"
+      class="fixed bottom-[max(2.35rem,calc(env(safe-area-inset-bottom)+1.95rem))] md:bottom-9 right-[max(0.75rem,env(safe-area-inset-right))] md:right-4 z-[450] flex-col gap-0.5 rounded-2xl apple-glass p-1 transition-opacity duration-200"
       :class="store.isTripListOpen.value || store.selectedTrip.value ? 'hidden md:flex' : 'flex'"
     >
       <button
         type="button"
         title="放大"
-        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
+        aria-label="放大地图"
+        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-800 dark:text-zinc-100 hover:bg-black/5 dark:hover:bg-white/10"
         @click="map?.zoomIn()"
       >
-        <Plus class="w-4 h-4" />
+        <Plus class="w-4 h-4" :stroke-width="1.75" />
       </button>
       <button
         type="button"
         title="缩小"
-        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
+        aria-label="缩小地图"
+        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-800 dark:text-zinc-100 hover:bg-black/5 dark:hover:bg-white/10"
         @click="map?.zoomOut()"
       >
-        <Minus class="w-4 h-4" />
+        <Minus class="w-4 h-4" :stroke-width="1.75" />
       </button>
       <div class="h-px bg-black/10 dark:bg-white/10 mx-1.5 my-0.5"></div>
       <button
         type="button"
         title="缩放至全部足迹"
-        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
+        aria-label="缩放至全部足迹"
+        class="apple-press w-8 h-8 flex items-center justify-center rounded-xl text-zinc-800 dark:text-zinc-100 hover:bg-black/5 dark:hover:bg-white/10"
         @click="fitAllTrips(true)"
       >
-        <Maximize2 class="w-3.5 h-3.5" />
+        <Maximize2 class="w-3.5 h-3.5" :stroke-width="1.75" />
       </button>
     </div>
   </div>

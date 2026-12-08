@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, watch } from "vue";
 import { useTravelStore } from "@/stores/useTravelStore";
 
 const store = useTravelStore();
@@ -8,6 +8,7 @@ const trackEl = ref<HTMLDivElement | null>(null);
 type YearSlot = "ALL" | number;
 
 const slots = computed<YearSlot[]>(() => ["ALL", ...store.availableYears.value]);
+const isOverflowMode = computed(() => slots.value.length > 6);
 
 const activeIndex = computed(() => {
   const idx = slots.value.indexOf(store.yearFilter.value);
@@ -63,7 +64,7 @@ function updateFromPointer(clientX: number): void {
 }
 
 function onPointerDown(ev: PointerEvent): void {
-  if (ev.button !== 0 || !trackEl.value) return;
+  if (isOverflowMode.value || ev.button !== 0 || !trackEl.value) return;
   trackEl.value.setPointerCapture(ev.pointerId);
   isDragging.value = true;
   updateFromPointer(ev.clientX);
@@ -87,13 +88,23 @@ function stepYear(delta: number): void {
   const next = Math.max(0, Math.min(slots.value.length - 1, activeIndex.value + delta));
   store.yearFilter.value = slots.value[next];
 }
+
+watch(
+  () => store.yearFilter.value,
+  async () => {
+    if (!isOverflowMode.value || !trackEl.value) return;
+    await nextTick();
+    const activeBtn = trackEl.value.querySelector<HTMLElement>('[aria-checked="true"]');
+    activeBtn?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+  }
+);
 </script>
 
 <template>
   <nav
     v-if="slots.length > 1"
     aria-label="年份时间轴"
-    class="fixed z-[445] bottom-[max(0.85rem,env(safe-area-inset-bottom))] md:bottom-5 left-1/2 -translate-x-1/2 max-w-[calc(100vw-1.5rem)] transition-all duration-200"
+    class="fixed z-[445] bottom-[max(1.95rem,calc(env(safe-area-inset-bottom)+1.55rem))] md:bottom-5 xl:top-4 xl:bottom-auto left-1/2 -translate-x-1/2 max-w-[calc(100vw-1.5rem)] transition-all duration-200"
     :class="[
       store.selectedTrip.value ? 'md:left-[calc(50%+168px)] xl:left-1/2' : 'md:left-1/2',
       store.isTripListOpen.value || store.selectedTrip.value
@@ -104,9 +115,16 @@ function stepYear(delta: number): void {
     <div
       ref="trackEl"
       role="radiogroup"
-      aria-label="按年份滑动筛选"
-      class="relative grid items-center p-[3px] rounded-full apple-glass select-none touch-none cursor-grab active:cursor-grabbing"
-      :style="{ gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }"
+      aria-label="按年份筛选"
+      class="relative p-[3px] rounded-full apple-glass select-none"
+      :class="
+        isOverflowMode
+          ? 'flex items-center gap-0.5 overflow-x-auto no-scrollbar touch-pan-x max-w-full'
+          : 'grid items-center touch-none cursor-grab active:cursor-grabbing'
+      "
+      :style="
+        isOverflowMode ? undefined : { gridTemplateColumns: `repeat(${slots.length}, minmax(0, 1fr))` }
+      "
       @pointerdown="onPointerDown"
       @pointermove="onPointerMove"
       @pointerup="onPointerUp"
@@ -115,6 +133,7 @@ function stepYear(delta: number): void {
       @keydown.right.prevent="stepYear(1)"
     >
       <span
+        v-if="!isOverflowMode"
         aria-hidden="true"
         class="pointer-events-none absolute top-[3px] bottom-[3px] left-[3px] rounded-full bg-white/95 dark:bg-zinc-600/90 shadow-sm"
         :class="isDragging ? '' : 'apple-spring'"
@@ -131,12 +150,15 @@ function stepYear(delta: number): void {
         role="radio"
         :aria-checked="store.yearFilter.value === slot"
         :title="slot === 'ALL' ? `全部年份 (${slotCount(slot)} 次)` : `${slot} 年 (${slotCount(slot)} 次)`"
-        class="relative z-10 px-2.5 sm:px-3.5 py-1 rounded-full flex flex-col items-center justify-center min-w-[44px] sm:min-w-[54px] transition-colors"
-        :class="
+        class="relative z-10 px-2.5 sm:px-3.5 py-1.5 min-h-[30px] rounded-full flex flex-col items-center justify-center min-w-[46px] sm:min-w-[54px] shrink-0 transition-colors"
+        :class="[
           store.yearFilter.value === slot
             ? 'text-zinc-950 dark:text-white font-semibold'
-            : 'text-zinc-700 dark:text-zinc-300 hover:text-zinc-950 dark:hover:text-white'
-        "
+            : 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white',
+          isOverflowMode && store.yearFilter.value === slot
+            ? 'bg-white/95 dark:bg-zinc-600/90 shadow-sm'
+            : '',
+        ]"
         @click.stop="store.yearFilter.value = slot"
       >
         <span class="text-[11px] sm:text-xs leading-none tabular-nums whitespace-nowrap">
@@ -147,8 +169,8 @@ function stepYear(delta: number): void {
           class="mt-1 w-3 rounded-full transition-all"
           :class="
             store.yearFilter.value === slot
-              ? 'bg-[#007AFF] dark:bg-[#38BDF8]'
-              : 'bg-zinc-500/45 dark:bg-zinc-400/50'
+              ? 'bg-[#0066CC] dark:bg-[#38BDF8]'
+              : 'bg-zinc-500/50 dark:bg-zinc-400/50'
           "
           :style="{ height: `${Math.max(2, Math.round(barHeightPx(slot) * 0.45))}px` }"
         />

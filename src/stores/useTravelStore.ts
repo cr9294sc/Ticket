@@ -10,13 +10,8 @@ import type {
   TripsBundle,
 } from "@/types/travel";
 
-const THEME_STORAGE_KEY = "travel_traces_theme";
-
-function getInitialDark(): boolean {
+function getSystemDark(): boolean {
   if (typeof window === "undefined") return false;
-  const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
-  if (saved === "dark") return true;
-  if (saved === "light") return false;
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 }
 
@@ -37,21 +32,24 @@ const focusedStopCoord = ref<LngLat | null>(null);
 const isTripListOpen = ref<boolean>(false);
 const basemapMode = ref<BasemapMode>("auto");
 const showRailOverlay = ref<boolean>(false);
-const isDark = ref<boolean>(getInitialDark());
+const isDark = ref<boolean>(getSystemDark());
 
 if (typeof document !== "undefined") {
   watch(
     isDark,
     (dark) => {
       document.documentElement.classList.toggle("dark", dark);
-      try {
-        window.localStorage.setItem(THEME_STORAGE_KEY, dark ? "dark" : "light");
-      } catch {
-        // Ignore storage errors in restricted environments
-      }
     },
     { immediate: true }
   );
+
+  if (typeof window !== "undefined" && window.matchMedia) {
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const onSystemThemeChange = (ev: MediaQueryListEvent) => {
+      isDark.value = ev.matches;
+    };
+    media.addEventListener("change", onSystemThemeChange);
+  }
 }
 
 const availableYears = computed<number[]>(() => {
@@ -146,8 +144,10 @@ function focusStop(coord: LngLat): void {
   focusedStopCoord.value = coord;
 }
 
-function toggleTheme(): void {
-  isDark.value = !isDark.value;
+function resetFilters(): void {
+  transportFilter.value = "ALL";
+  yearFilter.value = "ALL";
+  searchQuery.value = "";
 }
 
 function toggleBasemap(): void {
@@ -188,7 +188,7 @@ export function useTravelStore() {
     fetchData,
     selectTrip,
     focusStop,
-    toggleTheme,
+    resetFilters,
     toggleBasemap,
     toggleRailOverlay,
     toggleTripList,

@@ -8,15 +8,15 @@
     "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", system-ui, sans-serif;
   --glass-bg: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.56) 0%,
-    rgba(255, 255, 255, 0.34) 52%,
-    rgba(248, 250, 252, 0.48) 100%
+    rgba(255, 255, 255, 0.74) 0%,
+    rgba(255, 255, 255, 0.58) 52%,
+    rgba(248, 250, 252, 0.68) 100%
   );
   --glass-bg-elevated: linear-gradient(
     145deg,
-    rgba(255, 255, 255, 0.68) 0%,
-    rgba(255, 255, 255, 0.46) 55%,
-    rgba(248, 250, 252, 0.62) 100%
+    rgba(255, 255, 255, 0.90) 0%,
+    rgba(255, 255, 255, 0.84) 55%,
+    rgba(248, 250, 252, 0.88) 100%
   );
   --glass-border: rgba(255, 255, 255, 0.68);
   --glass-outer-ring: rgba(15, 23, 42, 0.08);
@@ -34,15 +34,15 @@ html.dark {
   color-scheme: dark;
   --glass-bg: linear-gradient(
     145deg,
-    rgba(44, 44, 48, 0.54) 0%,
-    rgba(24, 24, 27, 0.40) 55%,
-    rgba(36, 36, 40, 0.50) 100%
+    rgba(44, 44, 48, 0.72) 0%,
+    rgba(24, 24, 27, 0.60) 55%,
+    rgba(36, 36, 40, 0.68) 100%
   );
   --glass-bg-elevated: linear-gradient(
     145deg,
-    rgba(52, 52, 58, 0.68) 0%,
-    rgba(28, 28, 32, 0.54) 55%,
-    rgba(42, 42, 46, 0.64) 100%
+    rgba(44, 44, 48, 0.90) 0%,
+    rgba(26, 26, 30, 0.84) 55%,
+    rgba(36, 36, 40, 0.88) 100%
   );
   --glass-border: rgba(255, 255, 255, 0.20);
   --glass-outer-ring: rgba(0, 0, 0, 0.45);
@@ -147,20 +147,23 @@ html.dark :where(a, button, input, select, summary, [tabindex]):focus-visible {
 
 @media (prefers-reduced-transparency: reduce) {
   .apple-glass,
-  .apple-glass-elevated {
+  .apple-glass-elevated,
+  .leaflet-tooltip.travel-tooltip {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: rgba(255, 255, 255, 0.96);
   }
   html.dark .apple-glass,
-  html.dark .apple-glass-elevated {
+  html.dark .apple-glass-elevated,
+  html.dark .leaflet-tooltip.travel-tooltip {
     background: rgba(28, 28, 30, 0.96);
   }
 }
 
 @media (prefers-contrast: more) {
   .apple-glass,
-  .apple-glass-elevated {
+  .apple-glass-elevated,
+  .leaflet-tooltip.travel-tooltip {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     background: #ffffff;
@@ -168,10 +171,36 @@ html.dark :where(a, button, input, select, summary, [tabindex]):focus-visible {
     border-color: rgba(15, 23, 42, 0.35);
   }
   html.dark .apple-glass,
-  html.dark .apple-glass-elevated {
+  html.dark .apple-glass-elevated,
+  html.dark .leaflet-tooltip.travel-tooltip {
     background: #141416;
     border-color: rgba(255, 255, 255, 0.38);
   }
+}
+
+input[type="search"]::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.leaflet-bottom.leaflet-right .leaflet-control-attribution {
+  margin: 0 max(0.75rem, env(safe-area-inset-right)) max(0.35rem, env(safe-area-inset-bottom)) 0;
+  border-radius: 9999px;
+  padding: 2px 8px;
+  font-size: 10px;
+  background: rgba(255, 255, 255, 0.72);
+  color: #3f3f46;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+
+html.dark .leaflet-bottom.leaflet-right .leaflet-control-attribution {
+  background: rgba(24, 24, 27, 0.72);
+  color: #d4d4d8;
+}
+
+.leaflet-bottom.leaflet-right .leaflet-control-attribution a {
+  color: inherit;
 }
 
 @media (prefers-reduced-motion: reduce) {

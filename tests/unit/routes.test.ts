@@ -3,6 +3,7 @@ import {
   computeArrowChevrons,
   getHeatRouteStyle,
   getLaneOffsetPx,
+  getRouteDashArray,
   groupDirectedRoutes,
   offsetScreenPolyline,
   pointToPolylineDistPx,
@@ -57,6 +58,16 @@ describe("route aggregation, heat, and directional offset utilities", () => {
   it("separates rail subtypes into distinct non-overlapping lanes", () => {
     expect(getLaneOffsetPx("INTERCITY")).toBeLessThan(getLaneOffsetPx("HSR"));
     expect(getLaneOffsetPx("HSR")).toBeLessThan(getLaneOffsetPx("TRAIN"));
+  });
+
+  it("assigns distinct stroke dash patterns across transport types", () => {
+    const patterns = new Set([
+      getRouteDashArray("FLIGHT") ?? "solid",
+      getRouteDashArray("HSR") ?? "solid",
+      getRouteDashArray("INTERCITY") ?? "solid",
+      getRouteDashArray("TRAIN") ?? "solid",
+    ]);
+    expect(patterns.size).toBe(4);
   });
 
   it("offsets outbound and return directions to opposite sides of the centerline", () => {

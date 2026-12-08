@@ -160,6 +160,23 @@ export function getLaneOffsetPx(type: TripType): number {
 }
 
 /**
+ * Distinct stroke dash pattern per transport type so rail tiers remain
+ * distinguishable without relying solely on warm color hues.
+ */
+export function getRouteDashArray(type: TripType): string | undefined {
+  switch (type) {
+    case "FLIGHT":
+      return "6 4";
+    case "HSR":
+      return undefined;
+    case "INTERCITY":
+      return "12 4";
+    case "TRAIN":
+      return "3 5";
+  }
+}
+
+/**
  * Aggregate trips by (type, fromId, toId) so each direction and mode
  * renders as one clean heat-graded lane instead of dozens of stacked lines.
  */
