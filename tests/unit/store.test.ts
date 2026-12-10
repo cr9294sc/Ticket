@@ -81,6 +81,7 @@ describe("useTravelStore encapsulation and fetch race protection", () => {
     expect(store.transportFilter.value).toBe("ALL");
     expect(store.yearFilter.value).toBe("ALL");
     expect(store.searchQuery.value).toBe("");
+    expect(store.colorTheme.value).toBe(store.isDark.value ? "dark" : "light");
   });
 
   it("aborts superseded fetchData calls and ignores stale responses", async () => {
@@ -106,8 +107,8 @@ describe("useTravelStore encapsulation and fetch race protection", () => {
       );
     }) as typeof fetch;
 
-    const firstCall = store.fetchData(true);
-    const secondCall = store.fetchData(true);
+    const firstCall = store.fetchData({ force: true });
+    const secondCall = store.fetchData({ force: true });
 
     expect(signals[0]?.aborted).toBe(true);
 
@@ -140,7 +141,7 @@ describe("useTravelStore encapsulation and fetch race protection", () => {
       );
     }) as typeof fetch;
 
-    await store.fetchData(true);
+    await store.fetchData({ force: true });
     expect(store.trips.value[0]?.code).toBe("G9-VALID");
 
     globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
@@ -155,7 +156,7 @@ describe("useTravelStore encapsulation and fetch race protection", () => {
       );
     }) as typeof fetch;
 
-    await store.fetchData(true);
+    await store.fetchData({ force: true });
     expect(store.error.value).toMatch(/行程数据格式无效/);
     expect(store.isLoading.value).toBe(false);
     expect(store.trips.value[0]?.code).toBe("G9-VALID");
@@ -172,7 +173,7 @@ describe("useTravelStore encapsulation and fetch race protection", () => {
       );
     }) as typeof fetch;
 
-    await store.fetchData(true);
+    await store.fetchData({ force: true });
     expect(store.error.value).toMatch(/地点数据格式无效/);
     expect(store.isLoading.value).toBe(false);
     expect(store.trips.value[0]?.code).toBe("G9-VALID");

@@ -4,13 +4,14 @@ import { ArrowUpDown, Search, X } from "lucide-vue-next";
 import { useTravelStore } from "@/stores/useTravelStore";
 import { useSheetDismiss } from "@/composables/useSheetDismiss";
 import { formatDistance } from "@/core/geo";
-import { getRoutePalette, getTripShortLabel } from "@/core/routes";
-import type { TripItem, TripType } from "@/types/travel";
+import { compareTripsByTime, getTripBadgeColor, getTripShortLabel } from "@/core/routes";
+import { isMobileViewport } from "@/core/viewport";
+import type { TripItem } from "@/types/travel";
 
 const store = useTravelStore();
-const newestFirst = ref(true);
+const isNewestFirst = ref(true);
 
-const { sheetStyle, onTouchStart, onTouchMove, onTouchEnd } = useSheetDismiss(() => {
+const { sheetStyle, handleTouchStart, handleTouchMove, handleTouchEnd } = useSheetDismiss(() => {
   store.setTripListOpen(false);
 });
 
@@ -27,26 +28,13 @@ const hasActiveFilter = computed(
 );
 
 const orderedTrips = computed(() => {
-  const list = [...store.filteredTrips.value];
-  list.sort((a, b) => {
-    const cmp = newestFirst.value
-      ? b.date.localeCompare(a.date)
-      : a.date.localeCompare(b.date);
-    if (cmp !== 0) return cmp;
-    return newestFirst.value
-      ? (b.departTime ?? "").localeCompare(a.departTime ?? "")
-      : (a.departTime ?? "").localeCompare(b.departTime ?? "");
-  });
-  return list;
+  const direction = isNewestFirst.value ? "desc" : "asc";
+  return [...store.filteredTrips.value].sort((a, b) => compareTripsByTime(a, b, { direction }));
 });
-
-function dotColor(type: TripType): string {
-  return getRoutePalette(type, store.isDark.value).base;
-}
 
 function pickTrip(trip: TripItem): void {
   store.selectTrip(trip.id);
-  if (typeof window !== "undefined" && window.innerWidth < 768) {
+  if (isMobileViewport()) {
     store.setTripListOpen(false);
   }
 }
@@ -70,10 +58,10 @@ function pickTrip(trip: TripItem): void {
       <!-- Mobile grabber & header with swipe-to-dismiss -->
       <div
         class="shrink-0"
-        @touchstart.passive="onTouchStart"
-        @touchmove.passive="onTouchMove"
-        @touchend="onTouchEnd"
-        @touchcancel="onTouchEnd"
+        @touchstart.passive="handleTouchStart"
+        @touchmove.passive="handleTouchMove"
+        @touchend="handleTouchEnd"
+        @touchcancel="handleTouchEnd"
       >
         <div class="md:hidden flex justify-center pt-2 pb-0.5">
           <button
@@ -99,13 +87,13 @@ function pickTrip(trip: TripItem): void {
             <div class="flex items-center gap-1">
               <button
                 type="button"
-                :title="newestFirst ? '当前：最新在前' : '当前：最早在前'"
-                :aria-label="newestFirst ? '切换排序，当前最新在前' : '切换排序，当前最早在前'"
+                :title="isNewestFirst ? '当前：最新在前' : '当前：最早在前'"
+                :aria-label="isNewestFirst ? '切换排序，当前最新在前' : '切换排序，当前最早在前'"
                 class="apple-press flex items-center gap-1 px-2.5 py-1.5 rounded-full text-[11px] font-medium text-zinc-700 dark:text-zinc-200 hover:bg-black/5 dark:hover:bg-white/10"
-                @click="newestFirst = !newestFirst"
+                @click="isNewestFirst = !isNewestFirst"
               >
                 <ArrowUpDown class="w-3 h-3" :stroke-width="1.75" />
-                <span>{{ newestFirst ? "最新" : "最早" }}</span>
+                <span>{{ isNewestFirst ? "最新" : "最早" }}</span>
               </button>
               <button
                 type="button"
@@ -178,7 +166,7 @@ function pickTrip(trip: TripItem): void {
             <div class="flex items-center gap-1.5 min-w-0">
               <span
                 class="w-2 h-2 rounded-full shrink-0"
-                :style="{ backgroundColor: dotColor(trip.type) }"
+                :style="{ backgroundColor: getTripBadgeColor(trip.type, store.colorTheme.value) }"
               />
               <span class="text-xs font-semibold tabular-nums truncate">
                 {{ trip.code }}

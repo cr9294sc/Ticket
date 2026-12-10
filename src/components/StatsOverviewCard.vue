@@ -4,12 +4,14 @@ import { ChevronDown, ChevronUp, Plane, TrainFront } from "lucide-vue-next";
 import { useTravelStore } from "@/stores/useTravelStore";
 import { formatCurrency, formatDistance } from "@/core/geo";
 
+import { isMobileViewport } from "@/core/viewport";
+
 const store = useTravelStore();
-const collapsed = ref(typeof window !== "undefined" ? window.innerWidth < 768 : false);
+const isCollapsed = ref(isMobileViewport());
 
 watch([store.isTripListOpen, store.selectedTripId], ([listOpen, tripId]) => {
-  if (typeof window !== "undefined" && window.innerWidth < 768 && (listOpen || tripId)) {
-    collapsed.value = true;
+  if (isMobileViewport() && (listOpen || tripId)) {
+    isCollapsed.value = true;
   }
 });
 </script>
@@ -30,21 +32,21 @@ watch([store.isTripListOpen, store.selectedTripId], ([listOpen, tripId]) => {
             {{ store.yearFilter.value }}
           </span>
           <span
-            v-if="collapsed"
+            v-if="isCollapsed"
             class="md:hidden text-xs font-semibold tabular-nums text-zinc-700 dark:text-zinc-200 truncate"
           >
             · {{ formatDistance(store.filteredStats.value.totalKm) }} km · {{ store.filteredStats.value.totalCount }} 次
           </span>
         </div>
 
-        <div v-show="!collapsed" class="mt-1 flex items-baseline gap-1.5 tabular-nums">
+        <div v-show="!isCollapsed" class="mt-1 flex items-baseline gap-1.5 tabular-nums">
           <span class="text-[26px] font-bold tracking-[-0.03em] leading-none">
             {{ formatDistance(store.filteredStats.value.totalKm) }}
           </span>
           <span class="text-xs font-medium text-zinc-600 dark:text-zinc-300">km</span>
         </div>
         <p
-          v-show="!collapsed"
+          v-show="!isCollapsed"
           class="mt-1 text-xs font-medium text-zinc-600 dark:text-zinc-300 tabular-nums"
         >
           {{ store.filteredStats.value.totalCount }} 次行程 · 绕地球
@@ -55,19 +57,19 @@ watch([store.isTripListOpen, store.selectedTripId], ([listOpen, tripId]) => {
 
       <button
         type="button"
-        :title="collapsed ? '展开统计' : '收起统计'"
-        :aria-label="collapsed ? '展开足迹统计' : '收起足迹统计'"
-        :aria-expanded="!collapsed"
+        :title="isCollapsed ? '展开统计' : '收起统计'"
+        :aria-label="isCollapsed ? '展开足迹统计' : '收起足迹统计'"
+        :aria-expanded="!isCollapsed"
         class="apple-press p-2 -mr-1.5 -mt-1 rounded-full text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 hover:bg-black/5 dark:hover:bg-white/10 shrink-0"
-        @click="collapsed = !collapsed"
+        @click="isCollapsed = !isCollapsed"
       >
-        <ChevronDown v-if="collapsed" class="w-4 h-4" :stroke-width="1.75" />
+        <ChevronDown v-if="isCollapsed" class="w-4 h-4" :stroke-width="1.75" />
         <ChevronUp v-else class="w-4 h-4" :stroke-width="1.75" />
       </button>
     </div>
 
     <div
-      v-show="!collapsed"
+      v-show="!isCollapsed"
       class="px-4 pb-3 pt-2.5 border-t apple-divider grid grid-cols-2 gap-3 text-xs"
     >
       <div class="space-y-0.5">

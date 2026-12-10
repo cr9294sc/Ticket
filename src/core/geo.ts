@@ -5,6 +5,19 @@ export const EARTH_CIRCUMFERENCE_KM = 40075.017;
 
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
+const MIN_ARC_DISTANCE_KM = 0.05;
+const ARC_KM_PER_SEGMENT = 80;
+const MIN_ARC_SEGMENTS = 16;
+const MAX_ARC_SEGMENTS = 96;
+const SLERP_LINEAR_THRESHOLD = 1e-6;
+const ANTIMERIDIAN_JUMP_DEG = 180;
+const ANTIMERIDIAN_EPSILON = 1e-9;
+const CURRENCY_EPSILON = 1e-6;
+
+function roundTo(value: number, decimals: number): number {
+  const factor = 10 ** decimals;
+  return Math.round(value * factor) / factor;
+}
 
 export function isValidLngLat(coord: unknown): coord is LngLat {
   if (!Array.isArray(coord) || coord.length < 2) return false;
@@ -63,28 +76,11 @@ function toLngLat(x: number, y: number, z: number): LngLat {
   return [lng, lat];
 }
 
-/**
- * Generate spherical linear interpolation (Slerp) great-circle arc segments.
- * Splits into multiple segments when crossing the +-180 deg antimeridian so
- * Leaflet renders trans-Pacific routes without horizontal wrap artifacts.
- */
-export function greatCircleArc(
+function sampleGreatCirclePoints(
   start: LngLat,
   end: LngLat,
-  numSegments?: number
-): LngLat[][] {
-  if (!isValidLngLat(start) || !isValidLngLat(end)) return [];
-
-  const distKm = haversineKm(start, end);
-  if (distKm < 0.05) {
-    return [[start, end]];
-  }
-
-  const segments =
-    numSegments && numSegments >= 2
-      ? Math.round(numSegments)
-      : Math.min(96, Math.max(16, Math.ceil(distKm / 80)));
-
+  segments: number
+): LngLat[] {
   const v1 = toUnitVec(start[0], start[1]);
   const v2 = toUnitVec(end[0], end[1]);
   const dot = Math.min(1, Math.max(-1, v1[0] * v2[0] + v1[1] * v2[1] + v1[2] * v2[2]));
@@ -97,7 +93,7 @@ export function greatCircleArc(
     let x: number;
     let y: number;
     let z: number;
-    if (sinOmega < 1e-6) {
+    if (sinOmega < SLERP_LINEAR_THRESHOLD) {
       x = v1[0] * (1 - t) + v2[0] * t;
       y = v1[1] * (1 - t) + v2[1] * t;
       z = v1[2] * (1 - t) + v2[2] * t;
@@ -111,23 +107,25 @@ export function greatCircleArc(
     rawPoints.push(toLngLat(x, y, z));
   }
   rawPoints.push(end);
+  return rawPoints;
+}
 
-  // Split at antimeridian (+-180 deg longitude jump > 180)
+function splitAtAntimeridian(rawPoints: LngLat[]): LngLat[][] {
   const parts: LngLat[][] = [[]];
-  for (let i = 0; i < rawPoints.length; i++) {
-    const curr = rawPoints[i];
+  for (const curr of rawPoints) {
     const currentPart = parts[parts.length - 1];
     if (currentPart.length > 0) {
       const prev = currentPart[currentPart.length - 1];
       const dlng = curr[0] - prev[0];
-      if (Math.abs(dlng) > 180) {
-        // Interpolate crossing latitude at +/-180
-        const sign = dlng > 0 ? -1 : 1; // If jumped -179 -> +179, prev went across -180
+      if (Math.abs(dlng) > ANTIMERIDIAN_JUMP_DEG) {
+        // Interpolate crossing latitude at +-180 deg when wrapping across the dateline.
+        const sign = dlng > 0 ? -1 : 1;
         const prevUnwrapped = prev[0];
         const currUnwrapped = curr[0] + sign * 360;
-        const borderLng = sign > 0 ? 180 : -180;
+        const borderLng = sign > 0 ? ANTIMERIDIAN_JUMP_DEG : -ANTIMERIDIAN_JUMP_DEG;
         const denom = currUnwrapped - prevUnwrapped;
-        const ratio = Math.abs(denom) > 1e-9 ? (borderLng - prevUnwrapped) / denom : 0.5;
+        const ratio =
+          Math.abs(denom) > ANTIMERIDIAN_EPSILON ? (borderLng - prevUnwrapped) / denom : 0.5;
         const crossLat = prev[1] + ratio * (curr[1] - prev[1]);
 
         currentPart.push([borderLng, crossLat]);
@@ -137,8 +135,36 @@ export function greatCircleArc(
     }
     currentPart.push(curr);
   }
+  return parts.filter((part) => part.length >= 2);
+}
 
-  return parts.filter((p) => p.length >= 2);
+/**
+ * Generate spherical linear interpolation (Slerp) great-circle arc segments.
+ * Splits into multiple segments when crossing the +-180 deg antimeridian so
+ * Leaflet renders trans-Pacific routes without horizontal wrap artifacts.
+ */
+export function getGreatCircleArc(
+  start: LngLat,
+  end: LngLat,
+  numSegments?: number
+): LngLat[][] {
+  if (!isValidLngLat(start) || !isValidLngLat(end)) return [];
+
+  const distKm = haversineKm(start, end);
+  if (distKm < MIN_ARC_DISTANCE_KM) {
+    return [[start, end]];
+  }
+
+  const segments =
+    numSegments && numSegments >= 2
+      ? Math.round(numSegments)
+      : Math.min(
+          MAX_ARC_SEGMENTS,
+          Math.max(MIN_ARC_SEGMENTS, Math.ceil(distKm / ARC_KM_PER_SEGMENT))
+        );
+
+  const rawPoints = sampleGreatCirclePoints(start, end, segments);
+  return splitAtAntimeridian(rawPoints);
 }
 
 export function formatDistance(km: number): string {
@@ -148,8 +174,8 @@ export function formatDistance(km: number): string {
 
 export function formatCurrency(amount: number): string {
   if (!Number.isFinite(amount) || amount <= 0) return "¥0";
-  const rounded = Math.round(amount * 10) / 10;
-  const hasDecimal = Math.abs(rounded - Math.round(rounded)) > 1e-6;
+  const rounded = roundTo(amount, 1);
+  const hasDecimal = Math.abs(rounded - Math.round(rounded)) > CURRENCY_EPSILON;
   return `¥${rounded.toLocaleString("zh-CN", {
     minimumFractionDigits: hasDecimal ? 1 : 0,
     maximumFractionDigits: hasDecimal ? 1 : 0,
@@ -196,32 +222,31 @@ export function computeStats(trips: TripItem[]): ComputedStats {
   const airports = new Set<string>();
   const stations = new Set<string>();
 
-  for (const t of trips) {
-    const fare = Number.isFinite(t.price) ? (t.price as number) : 0;
-    if (t.type === "FLIGHT") {
-      flightKm += t.distanceKm;
+  for (const trip of trips) {
+    const fare = typeof trip.price === "number" && Number.isFinite(trip.price) ? trip.price : 0;
+    if (trip.type === "FLIGHT") {
+      flightKm += trip.distanceKm;
       flightSpend += fare;
       flightCount += 1;
-      airports.add(t.fromId);
-      airports.add(t.toId);
-    } else if (t.type === "HSR") {
-      hsrKm += t.distanceKm;
+      airports.add(trip.fromId);
+      airports.add(trip.toId);
+      continue;
+    }
+
+    stations.add(trip.fromId);
+    stations.add(trip.toId);
+    if (trip.type === "HSR") {
+      hsrKm += trip.distanceKm;
       hsrSpend += fare;
       hsrCount += 1;
-      stations.add(t.fromId);
-      stations.add(t.toId);
-    } else if (t.type === "INTERCITY") {
-      intercityKm += t.distanceKm;
+    } else if (trip.type === "INTERCITY") {
+      intercityKm += trip.distanceKm;
       intercitySpend += fare;
       intercityCount += 1;
-      stations.add(t.fromId);
-      stations.add(t.toId);
     } else {
-      trainKm += t.distanceKm;
+      trainKm += trip.distanceKm;
       trainSpend += fare;
       trainCount += 1;
-      stations.add(t.fromId);
-      stations.add(t.toId);
     }
   }
 
@@ -229,13 +254,14 @@ export function computeStats(trips: TripItem[]): ComputedStats {
   const totalKm = flightKm + railKm;
   const railSpend = hsrSpend + intercitySpend + trainSpend;
   const totalSpend = flightSpend + railSpend;
+
   return {
-    totalKm: Math.round(totalKm * 10) / 10,
-    flightKm: Math.round(flightKm * 10) / 10,
-    hsrKm: Math.round(hsrKm * 10) / 10,
-    intercityKm: Math.round(intercityKm * 10) / 10,
-    trainKm: Math.round(trainKm * 10) / 10,
-    railKm: Math.round(railKm * 10) / 10,
+    totalKm: roundTo(totalKm, 1),
+    flightKm: roundTo(flightKm, 1),
+    hsrKm: roundTo(hsrKm, 1),
+    intercityKm: roundTo(intercityKm, 1),
+    trainKm: roundTo(trainKm, 1),
+    railKm: roundTo(railKm, 1),
     totalCount: trips.length,
     flightCount,
     hsrCount,
@@ -244,12 +270,12 @@ export function computeStats(trips: TripItem[]): ComputedStats {
     railCount: hsrCount + intercityCount + trainCount,
     airportCount: airports.size,
     stationCount: stations.size,
-    earthLaps: Math.round((totalKm / EARTH_CIRCUMFERENCE_KM) * 100) / 100,
-    totalSpend: Math.round(totalSpend * 10) / 10,
-    flightSpend: Math.round(flightSpend * 10) / 10,
-    railSpend: Math.round(railSpend * 10) / 10,
-    hsrSpend: Math.round(hsrSpend * 10) / 10,
-    intercitySpend: Math.round(intercitySpend * 10) / 10,
-    trainSpend: Math.round(trainSpend * 10) / 10,
+    earthLaps: roundTo(totalKm / EARTH_CIRCUMFERENCE_KM, 2),
+    totalSpend: roundTo(totalSpend, 1),
+    flightSpend: roundTo(flightSpend, 1),
+    railSpend: roundTo(railSpend, 1),
+    hsrSpend: roundTo(hsrSpend, 1),
+    intercitySpend: roundTo(intercitySpend, 1),
+    trainSpend: roundTo(trainSpend, 1),
   };
 }

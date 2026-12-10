@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   TRIP_TYPE_META,
+  compareTripsByTime,
   computeArrowChevrons,
   getHeatRouteStyle,
   getLaneOffsetPx,
   getRouteDashArray,
+  getRoutePalette,
+  getTripBadgeColor,
+  getTripBaseSegments,
   getTripFullLabel,
   getTripShortLabel,
   groupDirectedRoutes,
@@ -49,8 +53,8 @@ describe("route aggregation, heat, and directional offset utilities", () => {
   });
 
   it("scales heat thickness and halo monotonically with trip count", () => {
-    const single = getHeatRouteStyle("HSR", 1, false);
-    const busy = getHeatRouteStyle("HSR", 25, false);
+    const single = getHeatRouteStyle("HSR", 1, "light");
+    const busy = getHeatRouteStyle("HSR", 25, "light");
     expect(busy.coreWeight).toBeGreaterThan(single.coreWeight);
     expect(busy.coreOpacity).toBeGreaterThan(single.coreOpacity);
     expect(single.haloWeight).toBe(0);
@@ -142,5 +146,45 @@ describe("route aggregation, heat, and directional offset utilities", () => {
     expect(getTripFullLabel("HSR")).toBe("高速铁路");
     expect(getTripFullLabel("INTERCITY")).toBe("城际铁路");
     expect(getTripFullLabel("TRAIN")).toBe("普速列车");
+    expect(getTripBadgeColor("FLIGHT", "light")).toBe(getRoutePalette("FLIGHT", "light").base);
+    expect(getTripBadgeColor("HSR", "dark")).toBe(getRoutePalette("HSR", "dark").base);
+  });
+
+  it("sorts trips deterministically by date and departTime", () => {
+    const morning = makeTrip({ id: "am", date: "2025-05-01", departTime: "08:00" });
+    const evening = makeTrip({ id: "pm", date: "2025-05-01", departTime: "19:30" });
+    const nextDay = makeTrip({ id: "next", date: "2025-05-02", departTime: "07:00" });
+
+    const desc = [morning, nextDay, evening].sort((a, b) => compareTripsByTime(a, b));
+    expect(desc.map((trip) => trip.id)).toEqual(["next", "pm", "am"]);
+
+    const asc = [evening, nextDay, morning].sort((a, b) =>
+      compareTripsByTime(a, b, { direction: "asc" })
+    );
+    expect(asc.map((trip) => trip.id)).toEqual(["am", "pm", "next"]);
+  });
+
+  it("extracts great-circle segments for flights and track paths for rail", () => {
+    const flight = makeTrip({
+      type: "FLIGHT",
+      fromCoord: [116.5967, 40.07735],
+      toCoord: [121.33426, 31.1981],
+    });
+    const flightSegs = getTripBaseSegments(flight);
+    expect(flightSegs).toHaveLength(1);
+    expect(flightSegs[0].length).toBeGreaterThan(2);
+
+    const railPath: Array<[number, number]> = [
+      [113.4, 22.5],
+      [113.3, 22.7],
+      [113.26, 22.99],
+    ];
+    const railWithTrack = makeTrip({ type: "HSR", path: railPath });
+    expect(getTripBaseSegments(railWithTrack)).toEqual([railPath]);
+
+    const railFallback = makeTrip({ type: "TRAIN", path: undefined });
+    expect(getTripBaseSegments(railFallback)).toEqual([
+      [railFallback.fromCoord, railFallback.toCoord],
+    ]);
   });
 });

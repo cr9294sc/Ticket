@@ -50,7 +50,7 @@ onMounted(() => {
       <button
         type="button"
         class="apple-press inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/20 hover:bg-white/30 font-semibold shrink-0"
-        @click="store.fetchData(true)"
+        @click="store.fetchData({ force: true })"
       >
         <RotateCw class="w-3 h-3" :stroke-width="1.75" />
         <span>重试</span>

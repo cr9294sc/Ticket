@@ -3,7 +3,7 @@ import {
   computeStats,
   formatCurrency,
   formatDistance,
-  greatCircleArc,
+  getGreatCircleArc,
   haversineKm,
   isValidLngLat,
   toLeafletLatLng,
@@ -34,7 +34,7 @@ describe("geo utilities", () => {
   it("renders northern great-circle arc curving north of straight midpoint", () => {
     const pek: LngLat = [116.5967, 40.07735];
     const lhr: LngLat = [-0.45991, 51.47075];
-    const parts = greatCircleArc(pek, lhr, 32);
+    const parts = getGreatCircleArc(pek, lhr, 32);
     expect(parts.length).toBe(1);
     const arc = parts[0];
     expect(arc[0]).toEqual(pek);
@@ -46,7 +46,7 @@ describe("geo utilities", () => {
   it("splits trans-Pacific arcs cleanly across the antimeridian", () => {
     const pek: LngLat = [116.5967, 40.07735];
     const sfo: LngLat = [-122.375, 37.619];
-    const parts = greatCircleArc(pek, sfo, 48);
+    const parts = getGreatCircleArc(pek, sfo, 48);
     expect(parts.length).toBe(2);
     for (const part of parts) {
       for (let i = 1; i < part.length; i++) {

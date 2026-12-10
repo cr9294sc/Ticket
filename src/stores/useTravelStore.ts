@@ -1,5 +1,6 @@
 import { computed, readonly, ref, shallowRef, watch } from "vue";
 import { computeStats } from "@/core/geo";
+import type { ColorTheme } from "@/core/routes";
 import { parseLocationsMap, parseTripsBundle } from "@/core/validation";
 import type {
   BasemapMode,
@@ -13,6 +14,12 @@ import type {
 function getSystemDark(): boolean {
   if (typeof window === "undefined") return false;
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
+}
+
+function matchesTransportFilter(trip: TripItem, filter: TransportFilter): boolean {
+  if (filter === "FLIGHT") return trip.type === "FLIGHT";
+  if (filter === "RAIL") return trip.type !== "FLIGHT";
+  return true;
 }
 
 const _trips = shallowRef<TripItem[]>([]);
@@ -59,7 +66,7 @@ function initThemeSync(): void {
 
 initThemeSync();
 
-// Shallow-readonly computed views prevent external mutation while preserving nested LngLat tuple types
+// Shallow-readonly computed views prevent external mutation while preserving nested LngLat tuple types.
 const trips = computed<TripItem[]>(() => _trips.value);
 const locations = computed<Record<string, LocationNode>>(() => _locations.value);
 const metadata = computed<TravelMetadata | null>(() => _metadata.value);
@@ -76,33 +83,32 @@ const isTripListOpen = readonly(_isTripListOpen);
 const basemapMode = readonly(_basemapMode);
 const showRailOverlay = readonly(_showRailOverlay);
 const isDark = readonly(_isDark);
+const colorTheme = computed<ColorTheme>(() => (_isDark.value ? "dark" : "light"));
 
 const availableYears = computed<number[]>(() => {
-  const set = new Set<number>();
-  for (const t of _trips.value) set.add(t.year);
-  return Array.from(set).sort((a, b) => a - b);
+  const yearSet = new Set<number>();
+  for (const trip of _trips.value) yearSet.add(trip.year);
+  return Array.from(yearSet).sort((a, b) => a - b);
 });
 
 const yearTripCounts = computed<Record<number, number>>(() => {
   const counts: Record<number, number> = {};
-  for (const t of _trips.value) {
-    if (_transportFilter.value === "FLIGHT" && t.type !== "FLIGHT") continue;
-    if (_transportFilter.value === "RAIL" && t.type === "FLIGHT") continue;
-    counts[t.year] = (counts[t.year] ?? 0) + 1;
+  for (const trip of _trips.value) {
+    if (!matchesTransportFilter(trip, _transportFilter.value)) continue;
+    counts[trip.year] = (counts[trip.year] ?? 0) + 1;
   }
   return counts;
 });
 
 const filteredTrips = computed<TripItem[]>(() => {
-  const q = _searchQuery.value.trim().toLowerCase();
-  return _trips.value.filter((t) => {
-    if (_transportFilter.value === "FLIGHT" && t.type !== "FLIGHT") return false;
-    if (_transportFilter.value === "RAIL" && t.type === "FLIGHT") return false;
-    if (_yearFilter.value !== "ALL" && t.year !== _yearFilter.value) return false;
-    if (q) {
-      const hay =
-        `${t.code} ${t.fromId} ${t.fromName} ${t.toId} ${t.toName} ${t.model ?? ""} ${t.seat ?? ""} ${t.notes}`.toLowerCase();
-      if (!hay.includes(q)) return false;
+  const normalizedQuery = _searchQuery.value.trim().toLowerCase();
+  return _trips.value.filter((trip) => {
+    if (!matchesTransportFilter(trip, _transportFilter.value)) return false;
+    if (_yearFilter.value !== "ALL" && trip.year !== _yearFilter.value) return false;
+    if (normalizedQuery) {
+      const searchableText =
+        `${trip.code} ${trip.fromId} ${trip.fromName} ${trip.toId} ${trip.toName} ${trip.model ?? ""} ${trip.seat ?? ""} ${trip.notes}`.toLowerCase();
+      if (!searchableText.includes(normalizedQuery)) return false;
     }
     return true;
   });
@@ -110,22 +116,22 @@ const filteredTrips = computed<TripItem[]>(() => {
 
 const selectedTrip = computed<TripItem | null>(() => {
   if (!_selectedTripId.value) return null;
-  return filteredTrips.value.find((t) => t.id === _selectedTripId.value) ?? null;
+  return filteredTrips.value.find((trip) => trip.id === _selectedTripId.value) ?? null;
 });
 
 const filteredStats = computed(() => computeStats(filteredTrips.value));
 
 const activeLocations = computed<LocationNode[]>(() => {
   const counts = new Map<string, number>();
-  for (const t of filteredTrips.value) {
-    counts.set(t.fromId, (counts.get(t.fromId) ?? 0) + 1);
-    counts.set(t.toId, (counts.get(t.toId) ?? 0) + 1);
+  for (const trip of filteredTrips.value) {
+    counts.set(trip.fromId, (counts.get(trip.fromId) ?? 0) + 1);
+    counts.set(trip.toId, (counts.get(trip.toId) ?? 0) + 1);
   }
   const nodes: LocationNode[] = [];
   for (const [id, visitCount] of counts.entries()) {
-    const base = _locations.value[id];
-    if (base) {
-      nodes.push({ ...base, visitCount });
+    const locationNode = _locations.value[id];
+    if (locationNode) {
+      nodes.push({ ...locationNode, visitCount });
     }
   }
   return nodes;
@@ -142,7 +148,7 @@ function isAbortError(err: unknown): boolean {
   );
 }
 
-async function fetchData(force = false): Promise<void> {
+async function fetchData({ force = false }: { force?: boolean } = {}): Promise<void> {
   if (loadedOnce && !force) return;
 
   activeController?.abort();
@@ -257,6 +263,7 @@ export function useTravelStore() {
     basemapMode,
     showRailOverlay,
     isDark,
+    colorTheme,
     availableYears,
     yearTripCounts,
     filteredTrips,

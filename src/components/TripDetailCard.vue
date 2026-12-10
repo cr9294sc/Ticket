@@ -4,19 +4,14 @@ import { MapPin, X } from "lucide-vue-next";
 import { useTravelStore } from "@/stores/useTravelStore";
 import { useSheetDismiss } from "@/composables/useSheetDismiss";
 import { formatDistance } from "@/core/geo";
-import { getRoutePalette, getTripFullLabel } from "@/core/routes";
-import type { TripType } from "@/types/travel";
+import { getTripBadgeColor, getTripFullLabel } from "@/core/routes";
 
 const store = useTravelStore();
 const trip = computed(() => store.selectedTrip.value);
 
-const { sheetStyle, onTouchStart, onTouchMove, onTouchEnd } = useSheetDismiss(() => {
+const { sheetStyle, handleTouchStart, handleTouchMove, handleTouchEnd } = useSheetDismiss(() => {
   store.selectTrip(null);
 });
-
-function dotColor(type: TripType): string {
-  return getRoutePalette(type, store.isDark.value).base;
-}
 </script>
 
 <template>
@@ -37,10 +32,10 @@ function dotColor(type: TripType): string {
       <!-- Mobile grabber & header with swipe-to-dismiss -->
       <div
         class="shrink-0"
-        @touchstart.passive="onTouchStart"
-        @touchmove.passive="onTouchMove"
-        @touchend="onTouchEnd"
-        @touchcancel="onTouchEnd"
+        @touchstart.passive="handleTouchStart"
+        @touchmove.passive="handleTouchMove"
+        @touchend="handleTouchEnd"
+        @touchcancel="handleTouchEnd"
       >
         <div class="md:hidden flex justify-center pt-2 pb-0.5">
           <button
@@ -62,7 +57,7 @@ function dotColor(type: TripType): string {
               >
                 <span
                   class="w-2 h-2 rounded-full"
-                  :style="{ backgroundColor: dotColor(trip.type) }"
+                  :style="{ backgroundColor: getTripBadgeColor(trip.type, store.colorTheme.value) }"
                 />
                 {{ getTripFullLabel(trip.type) }}
               </span>
@@ -183,7 +178,7 @@ function dotColor(type: TripType): string {
                     "
                     :style="
                       idx === 0 || idx === (trip.stops?.length ?? 1) - 1
-                        ? { backgroundColor: dotColor(trip.type) }
+                        ? { backgroundColor: getTripBadgeColor(trip.type, store.colorTheme.value) }
                         : undefined
                     "
                   />
