@@ -4,7 +4,7 @@ import { MapPin, X } from "lucide-vue-next";
 import { useTravelStore } from "@/stores/useTravelStore";
 import { useSheetDismiss } from "@/composables/useSheetDismiss";
 import { formatDistance } from "@/core/geo";
-import { getRoutePalette } from "@/core/routes";
+import { getRoutePalette, getTripFullLabel } from "@/core/routes";
 import type { TripType } from "@/types/travel";
 
 const store = useTravelStore();
@@ -16,13 +16,6 @@ const { sheetStyle, onTouchStart, onTouchMove, onTouchEnd } = useSheetDismiss(()
 
 function dotColor(type: TripType): string {
   return getRoutePalette(type, store.isDark.value).base;
-}
-
-function typeFullLabel(type: TripType): string {
-  if (type === "FLIGHT") return "飞行航班";
-  if (type === "HSR") return "高速铁路";
-  if (type === "INTERCITY") return "城际铁路";
-  return "普速列车";
 }
 </script>
 
@@ -71,7 +64,7 @@ function typeFullLabel(type: TripType): string {
                   class="w-2 h-2 rounded-full"
                   :style="{ backgroundColor: dotColor(trip.type) }"
                 />
-                {{ typeFullLabel(trip.type) }}
+                {{ getTripFullLabel(trip.type) }}
               </span>
               <span class="text-sm font-bold tracking-tight tabular-nums truncate">
                 {{ trip.code }}

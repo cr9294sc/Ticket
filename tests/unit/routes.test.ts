@@ -1,9 +1,12 @@
 import { describe, expect, it } from "vitest";
 import {
+  TRIP_TYPE_META,
   computeArrowChevrons,
   getHeatRouteStyle,
   getLaneOffsetPx,
   getRouteDashArray,
+  getTripFullLabel,
+  getTripShortLabel,
   groupDirectedRoutes,
   offsetScreenPolyline,
   pointToPolylineDistPx,
@@ -126,5 +129,18 @@ describe("route aggregation, heat, and directional offset utilities", () => {
       ]
     );
     expect(d).toBeCloseTo(5, 4);
+  });
+
+  it("exposes frozen trip type metadata and consistent labels", () => {
+    expect(Object.isFrozen(TRIP_TYPE_META)).toBe(true);
+    expect(Object.isFrozen(TRIP_TYPE_META.HSR)).toBe(true);
+    expect(getTripShortLabel("FLIGHT")).toBe("飞行");
+    expect(getTripShortLabel("HSR")).toBe("高铁");
+    expect(getTripShortLabel("INTERCITY")).toBe("城际");
+    expect(getTripShortLabel("TRAIN")).toBe("普速");
+    expect(getTripFullLabel("FLIGHT")).toBe("飞行航班");
+    expect(getTripFullLabel("HSR")).toBe("高速铁路");
+    expect(getTripFullLabel("INTERCITY")).toBe("城际铁路");
+    expect(getTripFullLabel("TRAIN")).toBe("普速列车");
   });
 });

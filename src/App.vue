@@ -59,7 +59,7 @@ onMounted(() => {
         type="button"
         aria-label="关闭错误提示"
         class="apple-press p-1 -mr-1 rounded-full hover:bg-white/20 shrink-0"
-        @click="store.error.value = null"
+        @click="store.clearError()"
       >
         <X class="w-3.5 h-3.5" :stroke-width="1.75" />
       </button>

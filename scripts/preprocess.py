@@ -154,10 +154,28 @@ def load_rail_cache() -> dict:
     return {"stations": {}, "timetables": {}, "segments": {}}
 
 
+def atomic_write_json(dest_path: str, payload) -> None:
+    parent_dir = os.path.dirname(dest_path)
+    if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
+    tmp_path = f"{dest_path}.tmp"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_path, dest_path)
+    except Exception:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+        raise
+
+
 def save_rail_cache(cache: dict) -> None:
-    os.makedirs(DATA_DIR, exist_ok=True)
-    with open(RAIL_CACHE_JSON, "w", encoding="utf-8") as f:
-        json.dump(cache, f, ensure_ascii=False, separators=(",", ":"))
+    atomic_write_json(RAIL_CACHE_JSON, cache)
 
 
 def stitch_segments(segments: list[list[list[float]]]) -> list[list[float]]:
@@ -986,11 +1004,8 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
         "trips": trips_out,
     }
 
-    os.makedirs(PUBLIC_DATA_DIR, exist_ok=True)
-    with open(OUT_TRIPS_JSON, "w", encoding="utf-8") as f:
-        json.dump(bundle, f, ensure_ascii=False, separators=(",", ":"))
-    with open(OUT_LOCATIONS_JSON, "w", encoding="utf-8") as f:
-        json.dump(locations_map, f, ensure_ascii=False, separators=(",", ":"))
+    atomic_write_json(OUT_TRIPS_JSON, bundle)
+    atomic_write_json(OUT_LOCATIONS_JSON, locations_map)
 
     trips_kb = os.path.getsize(OUT_TRIPS_JSON) / 1024
     locs_kb = os.path.getsize(OUT_LOCATIONS_JSON) / 1024

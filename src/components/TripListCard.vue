@@ -4,14 +4,19 @@ import { ArrowUpDown, Search, X } from "lucide-vue-next";
 import { useTravelStore } from "@/stores/useTravelStore";
 import { useSheetDismiss } from "@/composables/useSheetDismiss";
 import { formatDistance } from "@/core/geo";
-import { getRoutePalette } from "@/core/routes";
+import { getRoutePalette, getTripShortLabel } from "@/core/routes";
 import type { TripItem, TripType } from "@/types/travel";
 
 const store = useTravelStore();
 const newestFirst = ref(true);
 
 const { sheetStyle, onTouchStart, onTouchMove, onTouchEnd } = useSheetDismiss(() => {
-  store.isTripListOpen.value = false;
+  store.setTripListOpen(false);
+});
+
+const searchText = computed({
+  get: () => store.searchQuery.value,
+  set: (value: string) => store.setSearchQuery(value),
 });
 
 const hasActiveFilter = computed(
@@ -39,17 +44,10 @@ function dotColor(type: TripType): string {
   return getRoutePalette(type, store.isDark.value).base;
 }
 
-function typeShortLabel(type: TripType): string {
-  if (type === "FLIGHT") return "飞行";
-  if (type === "HSR") return "高铁";
-  if (type === "INTERCITY") return "城际";
-  return "普速";
-}
-
 function pickTrip(trip: TripItem): void {
   store.selectTrip(trip.id);
   if (typeof window !== "undefined" && window.innerWidth < 768) {
-    store.isTripListOpen.value = false;
+    store.setTripListOpen(false);
   }
 }
 </script>
@@ -59,7 +57,7 @@ function pickTrip(trip: TripItem): void {
   <div
     v-if="store.isTripListOpen.value"
     class="fixed inset-0 z-[454] bg-black/25 backdrop-blur-[1px] md:hidden"
-    @click="store.isTripListOpen.value = false"
+    @click="store.setTripListOpen(false)"
   />
 
   <Transition name="card-pop">
@@ -82,7 +80,7 @@ function pickTrip(trip: TripItem): void {
             type="button"
             aria-label="关闭行程列表"
             class="px-6 py-1.5 -my-1 rounded-full flex items-center justify-center"
-            @click="store.isTripListOpen.value = false"
+            @click="store.setTripListOpen(false)"
           >
             <span class="w-9 h-1 rounded-full bg-zinc-400/70 dark:bg-zinc-500/70" />
           </button>
@@ -114,7 +112,7 @@ function pickTrip(trip: TripItem): void {
                 title="关闭列表"
                 aria-label="关闭行程列表"
                 class="apple-press p-2 -mr-1 rounded-full text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 hover:bg-black/5 dark:hover:bg-white/10"
-                @click="store.isTripListOpen.value = false"
+                @click="store.setTripListOpen(false)"
               >
                 <X class="w-4 h-4" :stroke-width="1.75" />
               </button>
@@ -127,7 +125,7 @@ function pickTrip(trip: TripItem): void {
               :stroke-width="1.75"
             />
             <input
-              v-model="store.searchQuery.value"
+              v-model="searchText"
               type="search"
               enterkeyhint="search"
               aria-label="搜索车次、航班或站点"
@@ -139,7 +137,7 @@ function pickTrip(trip: TripItem): void {
               type="button"
               aria-label="清空搜索"
               class="apple-press absolute right-1 top-1/2 -translate-y-1/2 p-1.5 rounded-full text-zinc-600 hover:text-zinc-950 dark:text-zinc-300 dark:hover:text-zinc-50 hover:bg-black/5 dark:hover:bg-white/10"
-              @click="store.searchQuery.value = ''"
+              @click="store.setSearchQuery('')"
             >
               <X class="w-3.5 h-3.5" :stroke-width="1.75" />
             </button>
@@ -186,7 +184,7 @@ function pickTrip(trip: TripItem): void {
                 {{ trip.code }}
               </span>
               <span class="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 shrink-0">
-                {{ typeShortLabel(trip.type) }}
+                {{ getTripShortLabel(trip.type) }}
               </span>
             </div>
             <span class="text-[11px] font-medium text-zinc-600 dark:text-zinc-300 tabular-nums shrink-0">

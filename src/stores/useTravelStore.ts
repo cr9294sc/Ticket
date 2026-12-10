@@ -1,4 +1,4 @@
-import { computed, ref, watch } from "vue";
+import { computed, readonly, ref, shallowRef, watch } from "vue";
 import { computeStats } from "@/core/geo";
 import type {
   BasemapMode,
@@ -15,28 +15,33 @@ function getSystemDark(): boolean {
   return window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false;
 }
 
-const trips = ref<TripItem[]>([]);
-const locations = ref<Record<string, LocationNode>>({});
-const metadata = ref<TravelMetadata | null>(null);
-const isLoading = ref<boolean>(true);
-const error = ref<string | null>(null);
+const _trips = shallowRef<TripItem[]>([]);
+const _locations = shallowRef<Record<string, LocationNode>>({});
+const _metadata = shallowRef<TravelMetadata | null>(null);
+const _isLoading = ref<boolean>(true);
+const _error = ref<string | null>(null);
 
-const transportFilter = ref<TransportFilter>("ALL");
-const yearFilter = ref<"ALL" | number>("ALL");
-const searchQuery = ref<string>("");
+const _transportFilter = ref<TransportFilter>("ALL");
+const _yearFilter = ref<"ALL" | number>("ALL");
+const _searchQuery = ref<string>("");
 
-const selectedTripId = ref<string | null>(null);
-const hoveredRouteKey = ref<string | null>(null);
-const focusedStopCoord = ref<LngLat | null>(null);
+const _selectedTripId = ref<string | null>(null);
+const _hoveredRouteKey = ref<string | null>(null);
+const _focusedStopCoord = ref<LngLat | null>(null);
 
-const isTripListOpen = ref<boolean>(false);
-const basemapMode = ref<BasemapMode>("auto");
-const showRailOverlay = ref<boolean>(false);
-const isDark = ref<boolean>(getSystemDark());
+const _isTripListOpen = ref<boolean>(false);
+const _basemapMode = ref<BasemapMode>("auto");
+const _showRailOverlay = ref<boolean>(false);
+const _isDark = ref<boolean>(getSystemDark());
 
-if (typeof document !== "undefined") {
+let themeInitialized = false;
+
+function initThemeSync(): void {
+  if (themeInitialized || typeof document === "undefined") return;
+  themeInitialized = true;
+
   watch(
-    isDark,
+    _isDark,
     (dark) => {
       document.documentElement.classList.toggle("dark", dark);
     },
@@ -46,34 +51,54 @@ if (typeof document !== "undefined") {
   if (typeof window !== "undefined" && window.matchMedia) {
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const onSystemThemeChange = (ev: MediaQueryListEvent) => {
-      isDark.value = ev.matches;
+      _isDark.value = ev.matches;
     };
     media.addEventListener("change", onSystemThemeChange);
   }
 }
 
+initThemeSync();
+
+// Shallow-readonly computed views prevent external mutation while preserving nested LngLat tuple types
+const trips = computed<TripItem[]>(() => _trips.value);
+const locations = computed<Record<string, LocationNode>>(() => _locations.value);
+const metadata = computed<TravelMetadata | null>(() => _metadata.value);
+const focusedStopCoord = computed<LngLat | null>(() => _focusedStopCoord.value);
+
+const isLoading = readonly(_isLoading);
+const error = readonly(_error);
+const transportFilter = readonly(_transportFilter);
+const yearFilter = readonly(_yearFilter);
+const searchQuery = readonly(_searchQuery);
+const selectedTripId = readonly(_selectedTripId);
+const hoveredRouteKey = readonly(_hoveredRouteKey);
+const isTripListOpen = readonly(_isTripListOpen);
+const basemapMode = readonly(_basemapMode);
+const showRailOverlay = readonly(_showRailOverlay);
+const isDark = readonly(_isDark);
+
 const availableYears = computed<number[]>(() => {
   const set = new Set<number>();
-  for (const t of trips.value) set.add(t.year);
+  for (const t of _trips.value) set.add(t.year);
   return Array.from(set).sort((a, b) => a - b);
 });
 
 const yearTripCounts = computed<Record<number, number>>(() => {
   const counts: Record<number, number> = {};
-  for (const t of trips.value) {
-    if (transportFilter.value === "FLIGHT" && t.type !== "FLIGHT") continue;
-    if (transportFilter.value === "RAIL" && t.type === "FLIGHT") continue;
+  for (const t of _trips.value) {
+    if (_transportFilter.value === "FLIGHT" && t.type !== "FLIGHT") continue;
+    if (_transportFilter.value === "RAIL" && t.type === "FLIGHT") continue;
     counts[t.year] = (counts[t.year] ?? 0) + 1;
   }
   return counts;
 });
 
 const filteredTrips = computed<TripItem[]>(() => {
-  const q = searchQuery.value.trim().toLowerCase();
-  return trips.value.filter((t) => {
-    if (transportFilter.value === "FLIGHT" && t.type !== "FLIGHT") return false;
-    if (transportFilter.value === "RAIL" && t.type === "FLIGHT") return false;
-    if (yearFilter.value !== "ALL" && t.year !== yearFilter.value) return false;
+  const q = _searchQuery.value.trim().toLowerCase();
+  return _trips.value.filter((t) => {
+    if (_transportFilter.value === "FLIGHT" && t.type !== "FLIGHT") return false;
+    if (_transportFilter.value === "RAIL" && t.type === "FLIGHT") return false;
+    if (_yearFilter.value !== "ALL" && t.year !== _yearFilter.value) return false;
     if (q) {
       const hay =
         `${t.code} ${t.fromId} ${t.fromName} ${t.toId} ${t.toName} ${t.model ?? ""} ${t.seat ?? ""} ${t.notes}`.toLowerCase();
@@ -84,8 +109,8 @@ const filteredTrips = computed<TripItem[]>(() => {
 });
 
 const selectedTrip = computed<TripItem | null>(() => {
-  if (!selectedTripId.value) return null;
-  return filteredTrips.value.find((t) => t.id === selectedTripId.value) ?? null;
+  if (!_selectedTripId.value) return null;
+  return filteredTrips.value.find((t) => t.id === _selectedTripId.value) ?? null;
 });
 
 const filteredStats = computed(() => computeStats(filteredTrips.value));
@@ -98,7 +123,7 @@ const activeLocations = computed<LocationNode[]>(() => {
   }
   const nodes: LocationNode[] = [];
   for (const [id, visitCount] of counts.entries()) {
-    const base = locations.value[id];
+    const base = _locations.value[id];
     if (base) {
       nodes.push({ ...base, visitCount });
     }
@@ -107,59 +132,109 @@ const activeLocations = computed<LocationNode[]>(() => {
 });
 
 let loadedOnce = false;
+let activeController: AbortController | null = null;
+let requestSeq = 0;
+
+function isAbortError(err: unknown): boolean {
+  return (
+    (err instanceof DOMException && err.name === "AbortError") ||
+    (err instanceof Error && err.name === "AbortError")
+  );
+}
 
 async function fetchData(force = false): Promise<void> {
   if (loadedOnce && !force) return;
+
+  activeController?.abort();
+  const controller = new AbortController();
+  activeController = controller;
+  const seq = ++requestSeq;
+
   try {
-    isLoading.value = true;
-    error.value = null;
+    _isLoading.value = true;
+    _error.value = null;
 
     const [tripsRes, locsRes] = await Promise.all([
-      fetch("./data/trips.json"),
-      fetch("./data/locations.json"),
+      fetch("./data/trips.json", { signal: controller.signal }),
+      fetch("./data/locations.json", { signal: controller.signal }),
     ]);
+    if (seq !== requestSeq) return;
+
     if (!tripsRes.ok || !locsRes.ok) {
       throw new Error(`数据加载失败 (${tripsRes.status} / ${locsRes.status})`);
     }
-    const bundle: TripsBundle = await tripsRes.json();
-    const locsMap: Record<string, LocationNode> = await locsRes.json();
+    const [bundle, locsMap] = (await Promise.all([
+      tripsRes.json(),
+      locsRes.json(),
+    ])) as [TripsBundle, Record<string, LocationNode>];
+    if (seq !== requestSeq) return;
 
-    trips.value = bundle.trips ?? [];
-    metadata.value = bundle.metadata ?? null;
-    locations.value = locsMap ?? {};
+    _trips.value = bundle.trips ?? [];
+    _metadata.value = bundle.metadata ?? null;
+    _locations.value = locsMap ?? {};
     loadedOnce = true;
   } catch (err: unknown) {
-    error.value = err instanceof Error ? err.message : "加载旅行足迹数据失败";
+    if (seq !== requestSeq || isAbortError(err)) return;
+    _error.value = err instanceof Error ? err.message : "加载旅行足迹数据失败";
   } finally {
-    isLoading.value = false;
+    if (seq === requestSeq) {
+      if (activeController === controller) {
+        activeController = null;
+      }
+      _isLoading.value = false;
+    }
   }
 }
 
 function selectTrip(id: string | null): void {
-  selectedTripId.value = id;
-  focusedStopCoord.value = null;
+  _selectedTripId.value = id;
+  _focusedStopCoord.value = null;
 }
 
 function focusStop(coord: LngLat): void {
-  focusedStopCoord.value = coord;
+  _focusedStopCoord.value = coord;
+}
+
+function setTransportFilter(filter: TransportFilter): void {
+  _transportFilter.value = filter;
+}
+
+function setYearFilter(year: "ALL" | number): void {
+  _yearFilter.value = year;
+}
+
+function setSearchQuery(query: string): void {
+  _searchQuery.value = query;
+}
+
+function setHoveredRouteKey(key: string | null): void {
+  _hoveredRouteKey.value = key;
+}
+
+function setTripListOpen(open: boolean): void {
+  _isTripListOpen.value = open;
+}
+
+function clearError(): void {
+  _error.value = null;
 }
 
 function resetFilters(): void {
-  transportFilter.value = "ALL";
-  yearFilter.value = "ALL";
-  searchQuery.value = "";
+  _transportFilter.value = "ALL";
+  _yearFilter.value = "ALL";
+  _searchQuery.value = "";
 }
 
 function toggleBasemap(): void {
-  basemapMode.value = basemapMode.value === "auto" ? "osm" : "auto";
+  _basemapMode.value = _basemapMode.value === "auto" ? "osm" : "auto";
 }
 
 function toggleRailOverlay(): void {
-  showRailOverlay.value = !showRailOverlay.value;
+  _showRailOverlay.value = !_showRailOverlay.value;
 }
 
 function toggleTripList(): void {
-  isTripListOpen.value = !isTripListOpen.value;
+  _isTripListOpen.value = !_isTripListOpen.value;
 }
 
 export function useTravelStore() {
@@ -188,6 +263,12 @@ export function useTravelStore() {
     fetchData,
     selectTrip,
     focusStop,
+    setTransportFilter,
+    setYearFilter,
+    setSearchQuery,
+    setHoveredRouteKey,
+    setTripListOpen,
+    clearError,
     resetFilters,
     toggleBasemap,
     toggleRailOverlay,

@@ -17,13 +17,16 @@
 1. **`src/`**：前端源码（Vue 3 + TypeScript + Tailwind CSS + Lucide + Leaflet）
    - `types/travel.ts`：核心 TypeScript 类型定义（严格遵循 `[lng, lat]` WGS-84 坐标顺序）
    - `core/geo.ts`：球面 Haversine 测距、大圆弧线 Slerp（含 ±180° 跨日界线分段）、`toLeafletLatLng` 坐标转换及统计计算
-   - `stores/useTravelStore.ts`：全局响应式状态（行程加载、筛选、选中、明暗主题、OSM/极简底图切换、OpenRailwayMap 铁路网开关）
+   - `core/routes.ts`：交通方式语义常量表（`TRIP_TYPE_META`）、热力梯度样式、定向车道偏移、方向箭头与屏幕空间折线距离计算
+   - `composables/useSheetDismiss.ts`：移动端底部抽屉下拉关闭手势复用逻辑
+   - `stores/useTravelStore.ts`：全局只读响应式状态与显式 Actions（`shallowRef` 数据承载、`AbortController` 竞态保护、筛选、选中、明暗主题、OSM/极简底图与铁路网开关）
    - `components/`：
-     - `TravelMap.vue`：基于 Leaflet `preferCanvas: true` 与共享 `L.canvas` 渲染器的地图组件
-     - `StatsCard.vue`：左上角可折叠里程统计卡片
-     - `ControlBar.vue`：右上角筛选、底图切换、铁路网叠加与抽屉开关工具条
-     - `TripDrawer.vue`：右侧可折叠检索行程列表
+     - `TravelMap.vue`：基于 Leaflet `preferCanvas: true` 与共享 `L.canvas` 渲染器的地图组件（含安全 DOM Tooltip 构造与聚合线路弹出选择器）
+     - `StatsOverviewCard.vue`：左上角可折叠里程与花费统计卡片
+     - `ControlBar.vue`：右上角筛选、底图切换、铁路网叠加与行程列表开关工具条
+     - `TripListCard.vue`：右侧/移动端底部可折叠检索行程列表
      - `TripDetailCard.vue`：左下角行程详情卡片（火车展示 RailLog 完整经停站时刻表并支持点击站名定位）
+     - `YearTimeline.vue`：年份时间轴筛选滑块（支持桌面拖拽与年份条形分布）
 2. **`scripts/`**：纯 Python 3 标准库数据管线与质量门禁
    - `build_airports.py`：从 OurAirports 合并本地中文名构建 `data/airports_global.json`（<500KB）
    - `preprocess.py`：支持 `--sync` 在线增量同步 RailLog 历史时刻表、Rail-Globe OSM 铁路拓扑寻路（海外回退 BRouter）及缺失车站坐标至 `data/rail_cache.json`，默认模式 100% 离线生成 `public/data/trips.json` 与 `public/data/locations.json`

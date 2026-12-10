@@ -59,7 +59,7 @@ function updateFromPointer(clientX: number): void {
   const nearestIdx = Math.round(clamped * (slots.value.length - 1));
   const nextSlot = slots.value[nearestIdx];
   if (nextSlot !== undefined && store.yearFilter.value !== nextSlot) {
-    store.yearFilter.value = nextSlot;
+    store.setYearFilter(nextSlot);
   }
 }
 
@@ -86,7 +86,7 @@ function onPointerUp(ev: PointerEvent): void {
 
 function stepYear(delta: number): void {
   const next = Math.max(0, Math.min(slots.value.length - 1, activeIndex.value + delta));
-  store.yearFilter.value = slots.value[next];
+  store.setYearFilter(slots.value[next]);
 }
 
 watch(
@@ -159,7 +159,7 @@ watch(
             ? 'bg-white/95 dark:bg-zinc-600/90 shadow-sm'
             : '',
         ]"
-        @click.stop="store.yearFilter.value = slot"
+        @click.stop="store.setYearFilter(slot)"
       >
         <span class="text-[11px] sm:text-xs leading-none tabular-nums whitespace-nowrap">
           {{ slot === "ALL" ? "全部" : slot }}

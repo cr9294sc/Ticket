@@ -146,8 +146,20 @@ def main():
     # Sort keys deterministically
     sorted_airports = {k: airports[k] for k in sorted(airports.keys())}
 
-    with open(OUTPUT_FILE, "w", encoding="utf-8") as f:
-        json.dump(sorted_airports, f, ensure_ascii=False, separators=(",", ":"))
+    tmp_output = f"{OUTPUT_FILE}.tmp"
+    try:
+        with open(tmp_output, "w", encoding="utf-8") as f:
+            json.dump(sorted_airports, f, ensure_ascii=False, separators=(",", ":"))
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp_output, OUTPUT_FILE)
+    except Exception:
+        if os.path.exists(tmp_output):
+            try:
+                os.remove(tmp_output)
+            except OSError:
+                pass
+        raise
 
     size_bytes = os.path.getsize(OUTPUT_FILE)
     print(

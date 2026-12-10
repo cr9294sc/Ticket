@@ -51,7 +51,7 @@ const activeIndex = computed(() =>
             ? 'text-zinc-950 dark:text-white font-semibold'
             : 'text-zinc-700 dark:text-zinc-200 hover:text-zinc-950 dark:hover:text-white'
         "
-        @click="store.transportFilter.value = opt.value"
+        @click="store.setTransportFilter(opt.value)"
       >
         {{ opt.label }}
       </button>

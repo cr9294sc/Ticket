@@ -38,72 +38,119 @@ export interface RoutePalette {
   filament: string;
 }
 
+export interface TripTypeMeta {
+  shortLabel: string;
+  fullLabel: string;
+  laneOffsetPx: number;
+  dashArray?: string;
+  palette: {
+    light: RoutePalette;
+    dark: RoutePalette;
+  };
+}
+
+/**
+ * Frozen semantic tokens and geometry rules per transport mode so DOM badges,
+ * map lanes, and Canvas palettes share one source of truth.
+ */
+export const TRIP_TYPE_META: Readonly<Record<TripType, TripTypeMeta>> = Object.freeze({
+  FLIGHT: Object.freeze({
+    shortLabel: "飞行",
+    fullLabel: "飞行航班",
+    laneOffsetPx: 3.4,
+    dashArray: "6 4",
+    palette: Object.freeze({
+      light: Object.freeze({
+        base: "#007AFF",
+        hot: "#005EC4",
+        halo: "#38BDF8",
+        filament: "#DBEAFE",
+      }),
+      dark: Object.freeze({
+        base: "#38BDF8",
+        hot: "#60A5FA",
+        halo: "#0EA5E9",
+        filament: "#E0F2FE",
+      }),
+    }),
+  }),
+  HSR: Object.freeze({
+    shortLabel: "高铁",
+    fullLabel: "高速铁路",
+    laneOffsetPx: 6.2,
+    dashArray: undefined,
+    palette: Object.freeze({
+      light: Object.freeze({
+        base: "#F43F5E",
+        hot: "#E11D48",
+        halo: "#FB7185",
+        filament: "#FFE4E6",
+      }),
+      dark: Object.freeze({
+        base: "#FF5449",
+        hot: "#FF453A",
+        halo: "#FF3B30",
+        filament: "#FFE4E6",
+      }),
+    }),
+  }),
+  INTERCITY: Object.freeze({
+    shortLabel: "城际",
+    fullLabel: "城际铁路",
+    laneOffsetPx: 2.6,
+    dashArray: "12 4",
+    palette: Object.freeze({
+      light: Object.freeze({
+        base: "#F59E0B",
+        hot: "#EA580C",
+        halo: "#FBBF24",
+        filament: "#FEF3C7",
+      }),
+      dark: Object.freeze({
+        base: "#FF9F0A",
+        hot: "#FFB340",
+        halo: "#FF9500",
+        filament: "#FEF3C7",
+      }),
+    }),
+  }),
+  TRAIN: Object.freeze({
+    shortLabel: "普速",
+    fullLabel: "普速列车",
+    laneOffsetPx: 9.8,
+    dashArray: "3 5",
+    palette: Object.freeze({
+      light: Object.freeze({
+        base: "#CA8A04",
+        hot: "#A16207",
+        halo: "#EAB308",
+        filament: "#FEF9C3",
+      }),
+      dark: Object.freeze({
+        base: "#EAB308",
+        hot: "#FACC15",
+        halo: "#CA8A04",
+        filament: "#FEF9C3",
+      }),
+    }),
+  }),
+});
+
+export function getTripShortLabel(type: TripType): string {
+  return TRIP_TYPE_META[type].shortLabel;
+}
+
+export function getTripFullLabel(type: TripType): string {
+  return TRIP_TYPE_META[type].fullLabel;
+}
+
 /**
  * Apple-inspired speed-ordered warm rail palette (HSR > INTERCITY > TRAIN)
  * and cool system blue flight palette.
  */
 export function getRoutePalette(type: TripType, dark: boolean): RoutePalette {
-  if (type === "FLIGHT") {
-    return dark
-      ? {
-          base: "#38BDF8",
-          hot: "#60A5FA",
-          halo: "#0EA5E9",
-          filament: "#E0F2FE",
-        }
-      : {
-          base: "#007AFF",
-          hot: "#005EC4",
-          halo: "#38BDF8",
-          filament: "#DBEAFE",
-        };
-  }
-  if (type === "HSR") {
-    // Fastest rail: vivid coral-crimson
-    return dark
-      ? {
-          base: "#FF5449",
-          hot: "#FF453A",
-          halo: "#FF3B30",
-          filament: "#FFE4E6",
-        }
-      : {
-          base: "#F43F5E",
-          hot: "#E11D48",
-          halo: "#FB7185",
-          filament: "#FFE4E6",
-        };
-  }
-  if (type === "INTERCITY") {
-    // Medium-fast rail: warm amber-tangerine
-    return dark
-      ? {
-          base: "#FF9F0A",
-          hot: "#FFB340",
-          halo: "#FF9500",
-          filament: "#FEF3C7",
-        }
-      : {
-          base: "#F59E0B",
-          hot: "#EA580C",
-          halo: "#FBBF24",
-          filament: "#FEF3C7",
-        };
-  }
-  // Conventional train (slower): warm ochre-gold
-  return dark
-    ? {
-        base: "#EAB308",
-        hot: "#FACC15",
-        halo: "#CA8A04",
-        filament: "#FEF9C3",
-      }
-    : {
-        base: "#CA8A04",
-        hot: "#A16207",
-        halo: "#EAB308",
-        filament: "#FEF9C3",
-      };
+  const palettes = TRIP_TYPE_META[type].palette;
+  return dark ? palettes.dark : palettes.light;
 }
 
 /**
@@ -147,16 +194,7 @@ export function getHeatRouteStyle(
  * and rail speed tiers never overlap into muddy colors.
  */
 export function getLaneOffsetPx(type: TripType): number {
-  switch (type) {
-    case "INTERCITY":
-      return 2.6;
-    case "HSR":
-      return 6.2;
-    case "TRAIN":
-      return 9.8;
-    case "FLIGHT":
-      return 3.4;
-  }
+  return TRIP_TYPE_META[type].laneOffsetPx;
 }
 
 /**
@@ -164,16 +202,7 @@ export function getLaneOffsetPx(type: TripType): number {
  * distinguishable without relying solely on warm color hues.
  */
 export function getRouteDashArray(type: TripType): string | undefined {
-  switch (type) {
-    case "FLIGHT":
-      return "6 4";
-    case "HSR":
-      return undefined;
-    case "INTERCITY":
-      return "12 4";
-    case "TRAIN":
-      return "3 5";
-  }
+  return TRIP_TYPE_META[type].dashArray;
 }
 
 /**

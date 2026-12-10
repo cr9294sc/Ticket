@@ -11,6 +11,7 @@ import {
   getLaneOffsetPx,
   getRouteDashArray,
   getRoutePalette,
+  getTripShortLabel,
   groupDirectedRoutes,
   offsetScreenPolyline,
   pointToPolylineDistPx,
@@ -115,11 +116,20 @@ function pickPopoverTrip(trip: TripItem): void {
   store.selectTrip(trip.id);
 }
 
-function typeLabel(type: TripType): string {
-  if (type === "FLIGHT") return "飞行";
-  if (type === "HSR") return "高铁";
-  if (type === "INTERCITY") return "城际";
-  return "普速";
+function createTooltipElement(title: string, subtitle?: string): HTMLDivElement {
+  const container = document.createElement("div");
+  const titleEl = document.createElement("div");
+  titleEl.className = "font-semibold";
+  titleEl.textContent = title;
+  container.appendChild(titleEl);
+
+  if (subtitle) {
+    const subEl = document.createElement("div");
+    subEl.className = "text-[11px] opacity-75";
+    subEl.textContent = subtitle;
+    container.appendChild(subEl);
+  }
+  return container;
 }
 
 function typeDotColor(type: TripType): string {
@@ -226,7 +236,10 @@ function renderRoutesAndHubs(): void {
     const offsetScreenSegments: ScreenPoint[][] = [];
 
     const latestTrip = [...group.trips].sort((a, b) => b.date.localeCompare(a.date))[0];
-    const tooltipHtml = `<div class="font-semibold">${typeLabel(group.type)} · ${group.fromName} → ${group.toName}</div><div class="text-[11px] opacity-75">共 ${group.count} 次行程 · 最近 ${latestTrip?.date ?? ""} · ${Math.round(latestTrip?.distanceKm ?? 0).toLocaleString("zh-CN")} km</div>`;
+    const tooltipEl = createTooltipElement(
+      `${getTripShortLabel(group.type)} · ${group.fromName} → ${group.toName}`,
+      `共 ${group.count} 次行程 · 最近 ${latestTrip?.date ?? ""} · ${Math.round(latestTrip?.distanceKm ?? 0).toLocaleString("zh-CN")} km`
+    );
 
     for (const seg of group.baseSegments) {
       const screenPts: ScreenPoint[] = seg.map((c) => {
@@ -262,7 +275,7 @@ function renderRoutesAndHubs(): void {
         lineJoin: "round",
       });
 
-      core.bindTooltip(tooltipHtml, {
+      core.bindTooltip(tooltipEl, {
         sticky: true,
         direction: "top",
         offset: [0, -8],
@@ -270,7 +283,7 @@ function renderRoutesAndHubs(): void {
       });
 
       core.on("mouseover", () => {
-        store.hoveredRouteKey.value = group.key;
+        store.setHoveredRouteKey(group.key);
         if (!store.selectedTrip.value) {
           for (const p of corePolylines) {
             p.setStyle({ weight: style.coreWeight + 1.3, opacity: 1 });
@@ -280,7 +293,7 @@ function renderRoutesAndHubs(): void {
 
       core.on("mouseout", () => {
         if (store.hoveredRouteKey.value === group.key) {
-          store.hoveredRouteKey.value = null;
+          store.setHoveredRouteKey(null);
         }
         const activeDim = store.selectedTrip.value ? 0.2 : 1;
         for (const p of corePolylines) {
@@ -357,7 +370,10 @@ function renderRoutesAndHubs(): void {
     });
 
     marker.bindTooltip(
-      `<div class="font-semibold">${node.name}</div><div class="text-[11px] opacity-75">${isAirport ? "机场" : "火车站"} · 到访 ${node.visitCount} 次</div>`,
+      createTooltipElement(
+        node.name,
+        `${isAirport ? "机场" : "火车站"} · 到访 ${node.visitCount} 次`
+      ),
       { direction: "top", offset: [0, -6], className: "travel-tooltip" }
     );
     marker.addTo(hubsGroup);
@@ -369,7 +385,7 @@ function renderRoutesAndHubs(): void {
   }
 }
 
-function renderSelection(): void {
+function renderSelection(shouldFitBounds = false): void {
   if (!map || !selectionGroup || !canvasRenderer) return;
   selectionGroup.clearLayers();
 
@@ -476,7 +492,10 @@ function renderSelection(): void {
             : `${stop.arr || "-"} / ${stop.dep || "-"}`;
       const stationLabel = stop.name.endsWith("站") ? stop.name : `${stop.name}站`;
       marker.bindTooltip(
-        `<div class="font-semibold">${stationLabel}</div><div class="text-[11px] opacity-75">${timeStr}${stop.km ? ` · ${stop.km} km` : ""}</div>`,
+        createTooltipElement(
+          stationLabel,
+          `${timeStr}${stop.km ? ` · ${stop.km} km` : ""}`
+        ),
         { direction: "top", offset: [0, -6], className: "travel-tooltip" }
       );
       marker.addTo(selectionGroup!);
@@ -495,7 +514,7 @@ function renderSelection(): void {
         fillColor: palette.hot,
         fillOpacity: 1,
       })
-        .bindTooltip(`<div class="font-semibold">${label}</div>`, {
+        .bindTooltip(createTooltipElement(label), {
           direction: "top",
           offset: [0, -6],
           className: "travel-tooltip",
@@ -504,20 +523,22 @@ function renderSelection(): void {
     }
   }
 
-  const bounds = tripBounds(selected);
-  if (bounds && bounds.isValid()) {
-    const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
-    const mobileBottomPad =
-      typeof window !== "undefined" ? Math.round(window.innerHeight * 0.46) : 250;
-    map.fitBounds(bounds, {
-      paddingTopLeft: isMobile ? [28, 96] : [320, 80],
-      paddingBottomRight: isMobile
-        ? [28, mobileBottomPad]
-        : [store.isTripListOpen.value ? 344 : 64, 108],
-      maxZoom: 11,
-      animate: true,
-      duration: 0.45,
-    });
+  if (shouldFitBounds) {
+    const bounds = tripBounds(selected);
+    if (bounds && bounds.isValid()) {
+      const isMobile = typeof window !== "undefined" && window.innerWidth < 768;
+      const mobileBottomPad =
+        typeof window !== "undefined" ? Math.round(window.innerHeight * 0.46) : 250;
+      map.fitBounds(bounds, {
+        paddingTopLeft: isMobile ? [28, 96] : [320, 80],
+        paddingBottomRight: isMobile
+          ? [28, mobileBottomPad]
+          : [store.isTripListOpen.value ? 344 : 64, 108],
+        maxZoom: 11,
+        animate: true,
+        duration: 0.45,
+      });
+    }
   }
 }
 
@@ -585,7 +606,7 @@ function handleKeydown(ev: KeyboardEvent): void {
   } else if (store.selectedTripId.value) {
     store.selectTrip(null);
   } else if (store.isTripListOpen.value) {
-    store.isTripListOpen.value = false;
+    store.setTripListOpen(false);
   }
 }
 
@@ -625,13 +646,13 @@ onMounted(() => {
   syncBasemap();
   syncRailOverlay();
   renderRoutesAndHubs();
-  renderSelection();
+  renderSelection(false);
 
   map.on("click", handleMapClick);
   map.on("zoomstart", closePopover);
   map.on("zoomend", () => {
     renderRoutesAndHubs();
-    renderSelection();
+    renderSelection(false);
   });
 
   window.addEventListener("keydown", handleKeydown);
@@ -641,6 +662,14 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener("keydown", handleKeydown);
   window.removeEventListener("resize", handleResize);
+  routeEntries.length = 0;
+  hasFittedInitial = false;
+  routesGroup = null;
+  hubsGroup = null;
+  selectionGroup = null;
+  baseTileLayer = null;
+  railOverlayLayer = null;
+  canvasRenderer = null;
   map?.remove();
   map = null;
 });
@@ -648,7 +677,7 @@ onUnmounted(() => {
 watch([store.basemapMode, store.isDark], () => {
   syncBasemap();
   renderRoutesAndHubs();
-  renderSelection();
+  renderSelection(false);
 });
 
 watch(store.showRailOverlay, () => {
@@ -658,11 +687,11 @@ watch(store.showRailOverlay, () => {
 watch([store.filteredTrips, store.activeLocations], () => {
   closePopover();
   renderRoutesAndHubs();
-  renderSelection();
+  renderSelection(false);
 });
 
-watch(store.selectedTrip, () => {
-  renderSelection();
+watch(store.selectedTrip, (next, prev) => {
+  renderSelection(next !== null && next.id !== prev?.id);
 });
 
 watch(store.focusedStopCoord, (coord) => {
@@ -763,7 +792,7 @@ watch(store.focusedStopCoord, (coord) => {
               class="w-1.5 h-1.5 rounded-full shrink-0"
               :style="{ backgroundColor: typeDotColor(t) }"
             />
-            {{ typeLabel(t) }}
+            {{ getTripShortLabel(t) }}
           </button>
         </div>
 
