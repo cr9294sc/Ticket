@@ -1,5 +1,6 @@
 import { computed, readonly, ref, shallowRef, watch } from "vue";
 import { computeStats } from "@/core/geo";
+import { parseLocationsMap, parseTripsBundle } from "@/core/validation";
 import type {
   BasemapMode,
   LngLat,
@@ -7,7 +8,6 @@ import type {
   TransportFilter,
   TravelMetadata,
   TripItem,
-  TripsBundle,
 } from "@/types/travel";
 
 function getSystemDark(): boolean {
@@ -163,15 +163,18 @@ async function fetchData(force = false): Promise<void> {
     if (!tripsRes.ok || !locsRes.ok) {
       throw new Error(`数据加载失败 (${tripsRes.status} / ${locsRes.status})`);
     }
-    const [bundle, locsMap] = (await Promise.all([
+    const [rawBundle, rawLocations]: [unknown, unknown] = await Promise.all([
       tripsRes.json(),
       locsRes.json(),
-    ])) as [TripsBundle, Record<string, LocationNode>];
+    ]);
     if (seq !== requestSeq) return;
 
-    _trips.value = bundle.trips ?? [];
-    _metadata.value = bundle.metadata ?? null;
-    _locations.value = locsMap ?? {};
+    const bundle = parseTripsBundle(rawBundle);
+    const locsMap = parseLocationsMap(rawLocations);
+
+    _trips.value = bundle.trips;
+    _metadata.value = bundle.metadata;
+    _locations.value = locsMap;
     loadedOnce = true;
   } catch (err: unknown) {
     if (seq !== requestSeq || isAbortError(err)) return;

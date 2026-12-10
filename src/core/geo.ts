@@ -6,10 +6,12 @@ export const EARTH_CIRCUMFERENCE_KM = 40075.017;
 const DEG_TO_RAD = Math.PI / 180;
 const RAD_TO_DEG = 180 / Math.PI;
 
-export function isValidLngLat(coord: LngLat | undefined | null): coord is LngLat {
+export function isValidLngLat(coord: unknown): coord is LngLat {
   if (!Array.isArray(coord) || coord.length < 2) return false;
   const [lng, lat] = coord;
   return (
+    typeof lng === "number" &&
+    typeof lat === "number" &&
     Number.isFinite(lng) &&
     Number.isFinite(lat) &&
     lng >= -180 &&

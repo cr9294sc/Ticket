@@ -2,6 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { isValidLngLat } from "@/core/geo";
+import { parseLocationsMap, parseTripsBundle } from "@/core/validation";
 import type { LocationNode, TripsBundle } from "@/types/travel";
 
 const rootDir = path.resolve(__dirname, "../..");
@@ -16,10 +17,10 @@ describe("preprocessed travel data integrity", () => {
     expect(fs.statSync(locationsPath).size).toBeLessThan(1_048_576);
 
     const rawTrips = fs.readFileSync(tripsPath, "utf-8");
-    const bundle = JSON.parse(rawTrips) as TripsBundle;
-    const locations = JSON.parse(
-      fs.readFileSync(locationsPath, "utf-8")
-    ) as Record<string, LocationNode>;
+    const bundle: TripsBundle = parseTripsBundle(JSON.parse(rawTrips));
+    const locations: Record<string, LocationNode> = parseLocationsMap(
+      JSON.parse(fs.readFileSync(locationsPath, "utf-8"))
+    );
 
     expect(bundle.trips.length).toBeGreaterThanOrEqual(100);
     expect(Object.keys(locations).length).toBeGreaterThan(0);

@@ -18,11 +18,17 @@ import heapq
 import json
 import math
 import os
+import sys
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
 from datetime import datetime, timezone
+
+try:
+    from _io_utils import atomic_write_bytes, atomic_write_json
+except ImportError:
+    from scripts._io_utils import atomic_write_bytes, atomic_write_json
 
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
@@ -111,6 +117,7 @@ def http_get_json(url: str, timeout: int = 20, retries: int = 1):
             with urllib.request.urlopen(req, timeout=timeout) as resp:
                 return json.loads(resp.read().decode("utf-8"))
         except urllib.error.HTTPError as e:
+            # RailLog uses HTTP 400/404 to signal that the snapshot lacks this train.
             if e.code in (400, 404):
                 return None
             last_err = e
@@ -118,21 +125,17 @@ def http_get_json(url: str, timeout: int = 20, retries: int = 1):
             last_err = e
         if attempt < retries:
             time.sleep(1.0)
-    raise RuntimeError(f"GET {url} failed: {last_err}")
+    raise RuntimeError(f"GET {url} failed: {last_err}") from last_err
 
 
 def download_file_if_missing(url: str, dest_path: str, timeout: int = 45) -> None:
     if os.path.exists(dest_path) and os.path.getsize(dest_path) > 0:
         return
-    os.makedirs(os.path.dirname(dest_path), exist_ok=True)
     print(f"[Sync] Downloading {url} -> {dest_path} ...", flush=True)
     req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     with urllib.request.urlopen(req, timeout=timeout) as resp:
         data = resp.read()
-    tmp_path = dest_path + ".tmp"
-    with open(tmp_path, "wb") as f:
-        f.write(data)
-    os.replace(tmp_path, dest_path)
+    atomic_write_bytes(dest_path, data)
 
 
 def normalize_station_name(name: str) -> str:
@@ -152,26 +155,6 @@ def load_rail_cache() -> dict:
             "segments": data.get("segments", {}),
         }
     return {"stations": {}, "timetables": {}, "segments": {}}
-
-
-def atomic_write_json(dest_path: str, payload) -> None:
-    parent_dir = os.path.dirname(dest_path)
-    if parent_dir:
-        os.makedirs(parent_dir, exist_ok=True)
-    tmp_path = f"{dest_path}.tmp"
-    try:
-        with open(tmp_path, "w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False, separators=(",", ":"))
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_path, dest_path)
-    except Exception:
-        if os.path.exists(tmp_path):
-            try:
-                os.remove(tmp_path)
-            except OSError:
-                pass
-        raise
 
 
 def save_rail_cache(cache: dict) -> None:
@@ -448,7 +431,8 @@ class SyncClient:
         url = f"{RAILLOG_BASE}?{urllib.parse.urlencode({'trainNumber': code, 'version': version})}"
         try:
             data = http_get_json(url, timeout=8, retries=0)
-        except Exception:
+        except Exception as exc:
+            print(f"[Warn] RailLog fetch failed for {code}@{version}: {exc}", file=sys.stderr, flush=True)
             data = None
         self._tt_mem_cache[key] = data
         return data
@@ -458,7 +442,12 @@ class SyncClient:
         try:
             data = http_get_json(url, timeout=15, retries=1)
             return data.get("trains", []) if isinstance(data, dict) else []
-        except Exception:
+        except Exception as exc:
+            print(
+                f"[Warn] RailLog between lookup failed ({from_st}->{to_st}@{version}): {exc}",
+                file=sys.stderr,
+                flush=True,
+            )
             return []
 
     def resolve_station(self, name: str) -> list[float] | None:
@@ -696,7 +685,8 @@ class SyncClient:
                         track_km = polyline_km(parsed)
                         if straight_km < 1.0 or track_km <= max(straight_km * 2.5, straight_km + 60.0):
                             coords = rdp_simplify(parsed, epsilon=0.0018)
-            except Exception:
+            except Exception as exc:
+                print(f"[Warn] BRouter routing failed for {s1}->{s2}: {exc}", file=sys.stderr, flush=True)
                 coords = None
 
         if coords and len(coords) > 2:
@@ -788,7 +778,11 @@ def run(sync: bool = False, force_rail: bool = False) -> None:
                     if parsed_p > 0:
                         price_val = parsed_p
                 except ValueError:
-                    pass
+                    print(
+                        f"[Warn] Invalid price '{price_raw}' in row {idx + 2} ({code}); ignoring price.",
+                        file=sys.stderr,
+                        flush=True,
+                    )
 
             trip_type = classify_trip_type(raw_type, code)
             year = int(date_str[:4])

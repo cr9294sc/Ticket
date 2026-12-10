@@ -110,7 +110,7 @@ const activeIndex = computed(() =>
         <List class="w-3.5 h-3.5" :stroke-width="1.75" />
         <span>行程</span>
         <span
-          class="px-1.5 py-0.2 rounded-full text-[11px] font-bold tabular-nums"
+          class="px-1.5 py-0.5 rounded-full text-[11px] font-bold tabular-nums"
           :class="
             store.isTripListOpen.value
               ? 'bg-black/20 dark:bg-black/15 text-white dark:text-zinc-950'
@@ -134,7 +134,7 @@ const activeIndex = computed(() =>
   >
     <List class="w-3.5 h-3.5" :stroke-width="1.75" />
     <span>行程</span>
-    <span class="px-1.5 py-0.2 rounded-full text-[11px] font-bold apple-track tabular-nums">
+    <span class="px-1.5 py-0.5 rounded-full text-[11px] font-bold apple-track tabular-nums">
       {{ store.filteredTrips.value.length }}
     </span>
   </button>

@@ -169,7 +169,7 @@ function pickTrip(trip: TripItem): void {
           class="apple-press w-full text-left px-3.5 py-2.5 transition-colors"
           :class="
             store.selectedTripId.value === trip.id
-              ? 'bg-[#0066CC]/12 dark:bg-[#38BDF8]/18'
+              ? 'bg-[#0066CC]/10 dark:bg-[#38BDF8]/20'
               : 'hover:bg-black/[0.04] dark:hover:bg-white/[0.06]'
           "
           @click="pickTrip(trip)"

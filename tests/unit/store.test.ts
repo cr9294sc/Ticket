@@ -124,4 +124,57 @@ describe("useTravelStore encapsulation and fetch race protection", () => {
     expect(store.trips.value[0]?.code).toBe("G2-LATEST");
     expect(store.error.value).toBeNull();
   });
+
+  it("rejects malformed fetched JSON payloads and preserves existing store state", async () => {
+    const store = useTravelStore();
+
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("trips.json")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(makeBundle("G9-VALID")), { status: 200 })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify(sampleLocations), { status: 200 })
+      );
+    }) as typeof fetch;
+
+    await store.fetchData(true);
+    expect(store.trips.value[0]?.code).toBe("G9-VALID");
+
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("trips.json")) {
+        return Promise.resolve(
+          new Response(JSON.stringify({ metadata: {}, trips: "bad" }), { status: 200 })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify(sampleLocations), { status: 200 })
+      );
+    }) as typeof fetch;
+
+    await store.fetchData(true);
+    expect(store.error.value).toMatch(/行程数据格式无效/);
+    expect(store.isLoading.value).toBe(false);
+    expect(store.trips.value[0]?.code).toBe("G9-VALID");
+
+    globalThis.fetch = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes("trips.json")) {
+        return Promise.resolve(
+          new Response(JSON.stringify(makeBundle("G10-UNUSED")), { status: 200 })
+        );
+      }
+      return Promise.resolve(
+        new Response(JSON.stringify({ bad: { id: "bad", kind: "unknown" } }), { status: 200 })
+      );
+    }) as typeof fetch;
+
+    await store.fetchData(true);
+    expect(store.error.value).toMatch(/地点数据格式无效/);
+    expect(store.isLoading.value).toBe(false);
+    expect(store.trips.value[0]?.code).toBe("G9-VALID");
+  });
 });

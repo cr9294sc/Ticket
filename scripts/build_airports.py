@@ -13,6 +13,11 @@ import os
 import re
 import urllib.request
 
+try:
+    from _io_utils import atomic_write_json
+except ImportError:
+    from scripts._io_utils import atomic_write_json
+
 BASE_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DATA_DIR = os.path.join(BASE_DIR, "data")
 AIRPORTS_JS = os.path.join(DATA_DIR, "airports.js")
@@ -110,6 +115,7 @@ def main():
             lat = float(row.get("latitude_deg") or "")
             lng = float(row.get("longitude_deg") or "")
         except ValueError:
+            # Skip upstream OurAirports rows with missing or non-numeric coordinates.
             continue
 
         if not (-90.0 <= lat <= 90.0 and -180.0 <= lng <= 180.0):
@@ -145,21 +151,7 @@ def main():
 
     # Sort keys deterministically
     sorted_airports = {k: airports[k] for k in sorted(airports.keys())}
-
-    tmp_output = f"{OUTPUT_FILE}.tmp"
-    try:
-        with open(tmp_output, "w", encoding="utf-8") as f:
-            json.dump(sorted_airports, f, ensure_ascii=False, separators=(",", ":"))
-            f.flush()
-            os.fsync(f.fileno())
-        os.replace(tmp_output, OUTPUT_FILE)
-    except Exception:
-        if os.path.exists(tmp_output):
-            try:
-                os.remove(tmp_output)
-            except OSError:
-                pass
-        raise
+    atomic_write_json(OUTPUT_FILE, sorted_airports)
 
     size_bytes = os.path.getsize(OUTPUT_FILE)
     print(
